@@ -111,6 +111,8 @@ func displayFinding(f Finding) Finding {
 		Path:      showBidi(f.Path),
 		Message:   showBidi(f.Message),
 		Verdict:   showBidi(f.Verdict),
+		Waiver:    f.Waiver,
+		Baseline:  showBidi(f.Baseline),
 	}
 	if f.Source != nil {
 		out.Source = &Source{File: showBidi(f.Source.File), Line: f.Source.Line}

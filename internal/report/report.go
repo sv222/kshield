@@ -1,6 +1,10 @@
 package report
 
-import "github.com/sv222/kshield/internal/load"
+import (
+	"encoding/json"
+
+	"github.com/sv222/kshield/internal/load"
+)
 
 const (
 	SchemaVersion = "kshield.report/v1"
@@ -17,6 +21,13 @@ const (
 	VerdictInfo    = "INFO"
 	VerdictNA      = "N/A"
 	VerdictUnknown = "UNKNOWN"
+	VerdictWaived  = "WAIVED"
+)
+
+const (
+	BaselineNew       = "new"
+	BaselineUnchanged = "unchanged"
+	BaselineAbsent    = "absent"
 )
 
 type Tool struct {
@@ -58,7 +69,97 @@ type Summary struct {
 	Info       int  `json:"info"`
 	NA         int  `json:"na"`
 	Unknown    int  `json:"unknown,omitempty"`
+	Waived     int  `json:"waived,omitempty"`
 	Incomplete bool `json:"incomplete"`
+}
+
+type WaiverMark struct {
+	Index          int    `json:"index"`
+	Reason         string `json:"reason"`
+	Owner          string `json:"owner"`
+	Expires        string `json:"expires"`
+	Ticket         string `json:"ticket,omitempty"`
+	OriginalStatus string `json:"original_status"`
+}
+
+type WaiverEntry struct {
+	Check   string
+	Owner   string
+	Expires string
+	Ticket  string
+	Reason  string
+	Broad   bool
+}
+
+type WaiversInfo struct {
+	File    string        `json:"file"`
+	SHA256  string        `json:"sha256"`
+	Applied int           `json:"applied"`
+	Expired []int         `json:"expired"`
+	Unused  []int         `json:"unused"`
+	Broad   []int         `json:"broad"`
+	Entries []WaiverEntry `json:"-"`
+}
+
+type AbsentFinding struct {
+	Check     string
+	Display   string
+	Object    load.ObjectRef
+	Group     string
+	Container string
+	Path      string
+	Message   string
+	Verdict   string
+}
+
+type absentJSON struct {
+	Check     string     `json:"check"`
+	Display   string     `json:"display"`
+	Object    objectJSON `json:"object"`
+	Group     string     `json:"group,omitempty"`
+	Container string     `json:"container,omitempty"`
+	Path      string     `json:"path"`
+	Message   string     `json:"message"`
+	Verdict   string     `json:"verdict"`
+}
+
+func (a AbsentFinding) MarshalJSON() ([]byte, error) {
+	return json.Marshal(absentJSON{
+		Check:     a.Check,
+		Display:   a.Display,
+		Object:    objectJSON{APIVersion: a.Object.APIVersion, Kind: a.Object.Kind, Namespace: a.Object.Namespace, Name: a.Object.Name},
+		Group:     a.Group,
+		Container: a.Container,
+		Path:      a.Path,
+		Message:   a.Message,
+		Verdict:   a.Verdict,
+	})
+}
+
+func (a *AbsentFinding) UnmarshalJSON(b []byte) error {
+	var w absentJSON
+	if err := json.Unmarshal(b, &w); err != nil {
+		return err
+	}
+	*a = AbsentFinding{
+		Check:     w.Check,
+		Display:   w.Display,
+		Object:    w.Object.ref(),
+		Group:     w.Group,
+		Container: w.Container,
+		Path:      w.Path,
+		Message:   w.Message,
+		Verdict:   w.Verdict,
+	}
+	return nil
+}
+
+type BaselineInfo struct {
+	File      string          `json:"file"`
+	SHA256    string          `json:"sha256"`
+	New       int             `json:"new"`
+	Unchanged int             `json:"unchanged"`
+	Absent    []AbsentFinding `json:"absent"`
 }
 
 type Ref struct {
@@ -81,6 +182,8 @@ type Finding struct {
 	Path      string
 	Message   string
 	Verdict   string
+	Waiver    *WaiverMark
+	Baseline  string
 }
 
 type CheckResult struct {
@@ -102,4 +205,6 @@ type Report struct {
 	Summary       Summary       `json:"summary"`
 	Checks        []CheckResult `json:"checks"`
 	Errors        []string      `json:"errors"`
+	Waivers       *WaiversInfo  `json:"waivers,omitempty"`
+	Baseline      *BaselineInfo `json:"baseline,omitempty"`
 }

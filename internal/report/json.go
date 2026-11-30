@@ -17,13 +17,19 @@ type objectJSON struct {
 }
 
 type findingJSON struct {
-	Object    objectJSON `json:"object"`
-	Source    *Source    `json:"source,omitempty"`
-	Group     string     `json:"group,omitempty"`
-	Container string     `json:"container,omitempty"`
-	Path      string     `json:"path"`
-	Message   string     `json:"message"`
-	Verdict   string     `json:"verdict"`
+	Object    objectJSON  `json:"object"`
+	Source    *Source     `json:"source,omitempty"`
+	Group     string      `json:"group,omitempty"`
+	Container string      `json:"container,omitempty"`
+	Path      string      `json:"path"`
+	Message   string      `json:"message"`
+	Verdict   string      `json:"verdict"`
+	Waiver    *WaiverMark `json:"waiver,omitempty"`
+	Baseline  string      `json:"baseline,omitempty"`
+}
+
+func (o objectJSON) ref() load.ObjectRef {
+	return load.ObjectRef{APIVersion: o.APIVersion, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name}
 }
 
 func (f Finding) MarshalJSON() ([]byte, error) {
@@ -43,6 +49,8 @@ func (f Finding) MarshalJSON() ([]byte, error) {
 		Path:      f.Path,
 		Message:   f.Message,
 		Verdict:   f.Verdict,
+		Waiver:    f.Waiver,
+		Baseline:  f.Baseline,
 	})
 	if err != nil {
 		return nil, err
@@ -56,18 +64,15 @@ func (f *Finding) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	*f = Finding{
-		Object: load.ObjectRef{
-			APIVersion: w.Object.APIVersion,
-			Kind:       w.Object.Kind,
-			Namespace:  w.Object.Namespace,
-			Name:       w.Object.Name,
-		},
+		Object:    w.Object.ref(),
 		Source:    w.Source,
 		Group:     w.Group,
 		Container: w.Container,
 		Path:      w.Path,
 		Message:   w.Message,
 		Verdict:   w.Verdict,
+		Waiver:    w.Waiver,
+		Baseline:  w.Baseline,
 	}
 	return nil
 }
@@ -106,6 +111,24 @@ func withEmptySlices(r *Report) *Report {
 		if out.Checks[i].Findings == nil {
 			out.Checks[i].Findings = []Finding{}
 		}
+	}
+	if out.Waivers != nil {
+		w := *out.Waivers
+		if w.Expired == nil {
+			w.Expired = []int{}
+		}
+		if w.Unused == nil {
+			w.Unused = []int{}
+		}
+		if w.Broad == nil {
+			w.Broad = []int{}
+		}
+		out.Waivers = &w
+	}
+	if out.Baseline != nil && out.Baseline.Absent == nil {
+		b := *out.Baseline
+		b.Absent = []AbsentFinding{}
+		out.Baseline = &b
 	}
 	return &out
 }
