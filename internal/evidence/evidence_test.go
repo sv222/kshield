@@ -54,7 +54,7 @@ func pubOf(k ed25519.PrivateKey) ed25519.PublicKey {
 func buildPack(t *testing.T, key ed25519.PrivateKey) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "pack")
-	if err := Build(dir, toxicReport(t), key); err != nil {
+	if err := Build(dir, toxicReport(t), Options{Key: key}); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -363,7 +363,7 @@ func TestBuildRefusesNonEmptyDir(t *testing.T) {
 	if err := os.WriteFile(old, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := Build(dir, toxicReport(t), testKey(1)); err == nil {
+	if err := Build(dir, toxicReport(t), Options{Key: testKey(1)}); err == nil {
 		t.Fatal("no error for a non-empty dir")
 	}
 	if got := dirNames(t, dir); !slices.Equal(got, []string{"report.json"}) {
@@ -376,11 +376,11 @@ func TestBuildRefusesNonEmptyDir(t *testing.T) {
 	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := Build(file, toxicReport(t), nil); err == nil {
+	if err := Build(file, toxicReport(t), Options{}); err == nil {
 		t.Fatal("no error for a file path")
 	}
 	empty := t.TempDir()
-	if err := Build(empty, toxicReport(t), nil); err != nil {
+	if err := Build(empty, toxicReport(t), Options{}); err != nil {
 		t.Fatalf("empty dir: %v", err)
 	}
 	if res := mustVerify(t, empty, nil); !res.OK() {
@@ -397,7 +397,7 @@ func TestBuildRenderErrorLeavesNoPack(t *testing.T) {
 		}
 	}
 	dir := filepath.Join(t.TempDir(), "pack")
-	if err := Build(dir, r, nil); err == nil {
+	if err := Build(dir, r, Options{}); err == nil {
 		t.Fatal("no error for a report that cannot render")
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
@@ -416,7 +416,7 @@ func TestManifestInputs(t *testing.T) {
 	}
 	r.Scan.InputDigests = nil
 	dir := filepath.Join(t.TempDir(), "pack")
-	if err := Build(dir, r, nil); err != nil {
+	if err := Build(dir, r, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, raw := readManifest(t, dir); !bytes.Contains(raw, []byte(`"inputs": []`)) {

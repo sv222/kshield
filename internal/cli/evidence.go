@@ -42,7 +42,7 @@ func writeEvidence(dir, keyPath string, r *report.Report) error {
 			return err
 		}
 	}
-	return evidence.Build(dir, r, key)
+	return evidence.Build(dir, r, evidence.Options{Key: key})
 }
 
 func insideDir(path, dir string) bool {

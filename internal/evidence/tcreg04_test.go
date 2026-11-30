@@ -82,7 +82,7 @@ func TestTCREG04(t *testing.T) {
 	}
 	key := testKey(4)
 	dir := filepath.Join(t.TempDir(), "pack")
-	if err := Build(dir, r, key); err != nil {
+	if err := Build(dir, r, Options{Key: key}); err != nil {
 		t.Fatal(err)
 	}
 

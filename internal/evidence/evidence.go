@@ -24,6 +24,7 @@ const (
 	SchemaVersion = "kshield.evidence/v1"
 	ManifestFile  = "manifest.json"
 	SignatureFile = "manifest.sig"
+	WaiversFile   = "waivers.yaml"
 )
 
 const (
@@ -90,12 +91,18 @@ type packFile struct {
 	data []byte
 }
 
-func Build(dir string, r *report.Report, key ed25519.PrivateKey) error {
+type Options struct {
+	Key         ed25519.PrivateKey
+	WaiversName string
+	WaiversData []byte
+}
+
+func Build(dir string, r *report.Report, opt Options) error {
 	created, err := prepareDir(dir)
 	if err != nil {
 		return err
 	}
-	files, err := render(r, key)
+	files, err := render(r, opt)
 	if err != nil {
 		return err
 	}
@@ -142,7 +149,8 @@ func prepareDir(dir string) (bool, error) {
 	return false, nil
 }
 
-func render(r *report.Report, key ed25519.PrivateKey) ([]packFile, error) {
+func render(r *report.Report, opt Options) ([]packFile, error) {
+	key := opt.Key
 	m := Manifest{
 		SchemaVersion: SchemaVersion,
 		Tool:          r.Tool,
@@ -163,6 +171,10 @@ func render(r *report.Report, key ed25519.PrivateKey) ([]packFile, error) {
 		}
 		files = append(files, packFile{rf.name, buf.Bytes()})
 		m.Files = append(m.Files, fileEntry(rf.name, buf.Bytes()))
+	}
+	if opt.WaiversName != "" && opt.WaiversData != nil {
+		files = append(files, packFile{opt.WaiversName, opt.WaiversData})
+		m.Files = append(m.Files, fileEntry(opt.WaiversName, opt.WaiversData))
 	}
 	slices.SortFunc(m.Files, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
 	if key != nil {
