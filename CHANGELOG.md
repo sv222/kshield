@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
 ### Added
 
 - Waivers. A waivers file (YAML, `version: 1`) records accepted risks: the check, an optional namespace, kind, name and container (with `*` and shell globs), a reason, an owner, a `created` date and an `expires` date at most 365 days after it, and an optional ticket. `--waivers <file>` works on `scan manifest` and `scan cluster`; without it, scan reads `.kshield-waivers.yaml` from the current directory when it exists and prints one line about it; `--no-waivers` turns that off. A FAIL or WARN finding that a valid waiver matches gets the status `WAIVED` and keeps its original status in the report; `WAIVED` does not count for `--fail-on`. PASS, INFO and UNKNOWN findings are never waived. An expired waiver does not apply and is listed under expired waivers, and a later entry that is still valid applies instead; a waiver that matches nothing is listed under unused waivers; neither changes the exit code, and `--strict-waivers` turns both into exit 2. A broad waiver (no namespace, kind and name) is flagged in every report. Unknown fields and check ids, missing or blank required fields, bad dates, a `created` date more than one day in the future, and an expiry before `created` or over 365 days after it are input errors (exit 2) that name the file and the entry index. `kshield waivers check <file>` validates a file and prints each entry with the days left before expiry (exit 0 when valid, 2 when not).

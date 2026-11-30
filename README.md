@@ -272,13 +272,13 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.27.4"
-      - run: go install github.com/sv222/kshield/cmd/kshield@latest
+      - run: go install github.com/sv222/kshield/cmd/kshield@v0.5.0
       - run: git worktree add "$RUNNER_TEMP/base" "origin/$GITHUB_BASE_REF"
       - run: kshield scan manifest -f "$RUNNER_TEMP/base/k8s/" --format json --out "$RUNNER_TEMP/baseline.json" --fail-on never
       - run: kshield scan manifest -f k8s/ --baseline "$RUNNER_TEMP/baseline.json" --fail-on-new
 ```
 
-Baselines are not in v0.4.0, so this example needs the next release; pin that version once it is out. Both scans must use the same `--profile`. The base branch needs the `k8s/` directory too.
+Baselines need v0.5.0 or later. Both scans must use the same `--profile`. The base branch needs the `k8s/` directory too.
 
 ### Exit codes
 
@@ -322,7 +322,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.27.4"
-      - run: go install github.com/sv222/kshield/cmd/kshield@v0.4.0
+      - run: go install github.com/sv222/kshield/cmd/kshield@v0.5.0
       - run: kshield scan manifest -f k8s/ --format sarif --out kshield.sarif --fail-on never
       - uses: github/codeql-action/upload-sarif@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4.39.2
         with:
