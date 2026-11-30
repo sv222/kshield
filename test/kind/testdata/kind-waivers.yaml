@@ -1,7 +1,7 @@
 version: 1
 waivers:
   - check: KS-WL-001
-    namespace: ai-inference
+    namespace: "kshield-t-*"
     kind: Deployment
     name: qdrant
     container: qdrant
@@ -16,7 +16,7 @@ waivers:
     created: 2026-11-01
     expires: 2027-06-01
   - check: KS-AI-009
-    reason: the qdrant api key is managed outside the cluster scan
+    reason: the qdrant api key is a manifest tier check
     owner: platform-team
     created: 2026-11-01
     expires: 2027-06-01

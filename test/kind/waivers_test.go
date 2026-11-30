@@ -23,8 +23,8 @@ func TestKindToxicWaivers(t *testing.T) {
 	if r.Waivers.Applied == 0 {
 		t.Fatalf("no waiver applied: %+v", r.Waivers)
 	}
-	if len(r.Waivers.Unused) != 1 || r.Waivers.Entries[r.Waivers.Unused[0]].Check != "KS-AI-009" {
-		t.Errorf("unused %v, want the KS-AI-009 entry", r.Waivers.Unused)
+	if len(r.Waivers.Unused) != 1 || r.Waivers.Unused[0] != 2 || r.Waivers.Entries[r.Waivers.Unused[0]].Check != "KS-AI-009" {
+		t.Errorf("unused %v, want only the KS-AI-009 entry", r.Waivers.Unused)
 	}
 	qdrantWaived, shmWaived := false, false
 	for _, c := range r.Checks {
