@@ -41,9 +41,9 @@ const (
 )
 
 const usage = `usage:
-  kshield scan manifest -f <file|dir|-> [-f ...] [-n <ns>] [--profile dora] [--workload-selector <selector>] [--format text|json|html|pdf|sarif] [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--evidence <dir> [--sign-key <file>]]
-  kshield scan cluster [--kubeconfig <file>] [--context <name>] [-n <ns> ...] [--profile dora] [--workload-selector <selector>] [--node-probe [--probe-namespace kube-system] [--probe-timeout 60s] [--probe-image <ref>]] [--format text|json|html|pdf|sarif] [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--evidence <dir> [--sign-key <file>]]
-  kshield remediate --from <scan.json> [-f <file|dir|-> ...] [-n <ns>] [--kubeconfig <file>] [--context <name>] [--mode audit|enforce] [--allow-fqdn <name> ...] [--allow-cidr <cidr> ...] [--out <dir>] [--apply [--apply-patches] [--dry-run] [--yes] [--force-conflicts] [--skip-missing-crds]]
+  kshield scan manifest -f <file|dir|-> [-f ...] [-n <ns>] [--profile dora] [--workload-selector <selector>] [--format text|json|html|pdf|sarif] [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--waivers <file>] [--no-waivers] [--strict-waivers] [--baseline <scan.json>] [--fail-on-new] [--evidence <dir> [--sign-key <file>]]
+  kshield scan cluster [--kubeconfig <file>] [--context <name>] [-n <ns> ...] [--profile dora] [--workload-selector <selector>] [--node-probe [--probe-namespace kube-system] [--probe-timeout 60s] [--probe-image <ref>]] [--format text|json|html|pdf|sarif] [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--waivers <file>] [--no-waivers] [--strict-waivers] [--baseline <scan.json>] [--fail-on-new] [--evidence <dir> [--sign-key <file>]]
+  kshield remediate --from <scan.json> [-f <file|dir|-> ...] [-n <ns>] [--kubeconfig <file>] [--context <name>] [--mode audit|enforce] [--allow-fqdn <name> ...] [--allow-cidr <cidr> ...] [--out <dir>] [--include-waived] [--apply [--apply-patches] [--dry-run] [--yes] [--force-conflicts] [--skip-missing-crds]]
   kshield checks list [--profile dora] [--format text|json]
   kshield checks explain <check-id|display-id> [--profile dora]
   kshield profiles list [--format text|json]
@@ -54,16 +54,13 @@ const usage = `usage:
 
 --format pdf needs --out.
 --node-probe creates one short-lived pod per Linux node in the probe namespace.
+Without --waivers and --no-waivers, scan reads .kshield-waivers.yaml from the current directory when it exists.
 
 exit codes:
   0  nothing at or above --fail-on
   1  findings at or above --fail-on
   2  usage or input error
   3  scan incomplete
-`
-
-const manifestUsage = `usage: kshield scan manifest -f <file|dir|-> [-f ...] [-n <ns>] [--profile dora] [--workload-selector <selector>] [--format text|json|html|pdf|sarif] [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--evidence <dir> [--sign-key <file>]]
---format pdf needs --out.
 `
 
 var writers = map[string]func(io.Writer, *report.Report) error{
@@ -73,6 +70,10 @@ var writers = map[string]func(io.Writer, *report.Report) error{
 	formatPDF:   report.WritePDF,
 	formatSARIF: report.WriteSARIF,
 }
+
+const manifestUsage = `usage: kshield scan manifest -f <file|dir|-> [-f ...] [-n <ns>] [--profile dora] [--workload-selector <selector>] [--format text|json|html|pdf|sarif] [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--waivers <file>] [--no-waivers] [--strict-waivers] [--baseline <scan.json>] [--fail-on-new] [--evidence <dir> [--sign-key <file>]]
+--format pdf needs --out.
+`
 
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -146,6 +147,8 @@ func scanManifest(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	out := fs.String("out", "", "report file (default stdout)")
 	failOn := fs.String("fail-on", failOnFail, "fail, warn or never")
 	deterministic := fs.Bool("deterministic", false, "byte-identical output for the same input")
+	var wf waiverScanFlags
+	addWaiverFlags(fs, &wf)
 	evidenceDir := fs.String("evidence", "", "write an evidence pack to this new or empty dir")
 	signKey := fs.String("sign-key", "", "private key file to sign the evidence pack")
 	if err := fs.Parse(args); err != nil {
@@ -170,6 +173,9 @@ func scanManifest(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	case len(inputs) == 0:
 		return usageError(stderr, "at least one -f is required")
 	}
+	if err := wf.validate(); err != nil {
+		return usageError(stderr, "%v", err)
+	}
 
 	r, err := scan.Manifest(scan.Options{
 		Inputs:           inputs,
@@ -182,12 +188,21 @@ func scanManifest(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	if err != nil {
 		return usageError(stderr, "%v", err)
 	}
+	wl, code := wf.apply(r, stderr)
+	if code != ExitOK {
+		return code
+	}
+	if wf.baseline != "" {
+		if code := applyBaseline(r, wf.baseline, stderr); code != ExitOK {
+			return code
+		}
+	}
 	var buf bytes.Buffer
 	if err := writers[*format](&buf, r); err != nil {
 		return usageError(stderr, "%v", err)
 	}
 	if *evidenceDir != "" {
-		if err := writeEvidence(*evidenceDir, *signKey, r); err != nil {
+		if err := writeEvidence(*evidenceDir, *signKey, r, wl); err != nil {
 			return usageError(stderr, "%v", err)
 		}
 	}
@@ -198,19 +213,39 @@ func scanManifest(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	} else if err := os.WriteFile(*out, buf.Bytes(), 0o644); err != nil {
 		return usageError(stderr, "%v", err)
 	}
-	return ExitCode(r, *failOn)
+	return ExitCode(r, *failOn, wf.failOnNew)
 }
 
-func ExitCode(r *report.Report, failOn string) int {
+func ExitCode(r *report.Report, failOn string, failOnNew bool) int {
 	switch {
 	case r.Summary.Incomplete:
 		return ExitIncomplete
 	case failOn == failOnNever:
 		return ExitOK
+	case failOnNew:
+		if newAtOrAbove(r, failOn) > 0 {
+			return ExitFindings
+		}
+		return ExitOK
 	case r.Summary.Fail > 0, failOn == failOnWarn && r.Summary.Warn > 0:
 		return ExitFindings
 	}
 	return ExitOK
+}
+
+func newAtOrAbove(r *report.Report, failOn string) int {
+	var n int
+	for _, c := range r.Checks {
+		for _, f := range c.Findings {
+			if f.Waiver != nil || f.Baseline != report.BaselineNew {
+				continue
+			}
+			if f.Verdict == report.VerdictFail || (failOn == failOnWarn && f.Verdict == report.VerdictWarn) {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func usageError(stderr io.Writer, format string, a ...any) int {
@@ -223,7 +258,7 @@ func write(w io.Writer, s string) {
 }
 
 const (
-	remediateUsage = `usage: kshield remediate --from <scan.json> [-f <file|dir|-> ...] [-n <ns>] [--kubeconfig <file>] [--context <name>] [--mode audit|enforce] [--allow-fqdn <name> ...] [--allow-cidr <cidr> ...] [--out <dir>] [--apply [--apply-patches] [--dry-run] [--yes] [--force-conflicts] [--skip-missing-crds]]
+	remediateUsage = `usage: kshield remediate --from <scan.json> [-f <file|dir|-> ...] [-n <ns>] [--kubeconfig <file>] [--context <name>] [--mode audit|enforce] [--allow-fqdn <name> ...] [--allow-cidr <cidr> ...] [--out <dir>] [--include-waived] [--apply [--apply-patches] [--dry-run] [--yes] [--force-conflicts] [--skip-missing-crds]]
 `
 	modeAudit        = "audit"
 	modeEnforce      = "enforce"
@@ -245,6 +280,7 @@ func runRemediate(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	mode := fs.String("mode", modeAudit, "audit or enforce")
 	fs.Var(&fqdns, "allow-fqdn", "egress DNS name to allow (repeatable)")
 	fs.Var(&cidrs, "allow-cidr", "egress CIDR to allow (repeatable)")
+	includeWaived := fs.Bool("include-waived", false, "include findings that a waiver in scan.json covers")
 	out := fs.String("out", defaultBundleDir, "output directory (missing or empty)")
 	var af applyFlags
 	fs.BoolVar(&af.apply, "apply", false, "apply the policies of the bundle to the cluster with server-side apply (default: only write the bundle)")
@@ -276,13 +312,14 @@ func runRemediate(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		return usageError(stderr, "%v", err)
 	}
 	opt := remediate.Options{
-		ScanJSON:  data,
-		Inputs:    inputs,
-		Namespace: namespace,
-		Mode:      *mode,
-		AllowFQDN: fqdns,
-		AllowCIDR: cidrs,
-		Stdin:     stdin,
+		ScanJSON:      data,
+		Inputs:        inputs,
+		Namespace:     namespace,
+		Mode:          *mode,
+		AllowFQDN:     fqdns,
+		AllowCIDR:     cidrs,
+		IncludeWaived: *includeWaived,
+		Stdin:         stdin,
 	}
 	sr, err := remediate.ReadScan(data)
 	switch {

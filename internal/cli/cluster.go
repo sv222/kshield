@@ -17,10 +17,11 @@ import (
 	"github.com/sv222/kshield/internal/scan"
 )
 
-const clusterUsage = `usage: kshield scan cluster [--kubeconfig <file>] [--context <name>] [-n <ns> ...] [--profile dora] [--workload-selector <selector>] [--node-probe [--probe-namespace kube-system] [--probe-timeout 60s] [--probe-image <ref>]] [--format text|json|html|pdf|sarif] [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--evidence <dir> [--sign-key <file>]]
+const clusterUsage = `usage: kshield scan cluster [--kubeconfig <file>] [--context <name>] [-n <ns> ...] [--profile dora] [--workload-selector <selector>] [--node-probe [--probe-namespace kube-system] [--probe-timeout 60s] [--probe-image <ref>]] [--format text|json|html|pdf|sarif] [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--waivers <file>] [--no-waivers] [--strict-waivers] [--baseline <scan.json>] [--fail-on-new] [--evidence <dir> [--sign-key <file>]]
 --format pdf needs --out.
 --probe-namespace, --probe-timeout and --probe-image need --node-probe.
 --node-probe creates one short-lived pod per Linux node in the probe namespace. A node can take about 3 x timeout + 15 s.
+Without --waivers and --no-waivers, scan reads .kshield-waivers.yaml from the current directory when it exists.
 `
 
 const (
@@ -50,6 +51,8 @@ func scanCluster(args []string, stdout, stderr io.Writer) int {
 	out := fs.String("out", "", "report file (default stdout)")
 	failOn := fs.String("fail-on", failOnFail, "fail, warn or never")
 	deterministic := fs.Bool("deterministic", false, "byte-identical output for the same cluster state")
+	var wf waiverScanFlags
+	addWaiverFlags(fs, &wf)
 	evidenceDir := fs.String("evidence", "", "write an evidence pack to this new or empty dir")
 	signKey := fs.String("sign-key", "", "private key file to sign the evidence pack")
 	nodeProbe := fs.Bool("node-probe", false, "create one short-lived pod per Linux node to read the active LSM list")
@@ -91,6 +94,9 @@ func scanCluster(args []string, stdout, stderr io.Writer) int {
 	case *probeImage == "":
 		return usageError(stderr, "--%s must not be empty", flagProbeImage)
 	}
+	if err := wf.validate(); err != nil {
+		return usageError(stderr, "%v", err)
+	}
 
 	if err := scan.CheckProfile(*profileID); err != nil {
 		return usageError(stderr, "%v", err)
@@ -116,12 +122,21 @@ func scanCluster(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return usageError(stderr, "%v", err)
 	}
+	wl, code := wf.apply(r, stderr)
+	if code != ExitOK {
+		return code
+	}
+	if wf.baseline != "" {
+		if code := applyBaseline(r, wf.baseline, stderr); code != ExitOK {
+			return code
+		}
+	}
 	var buf bytes.Buffer
 	if err := writers[*format](&buf, r); err != nil {
 		return usageError(stderr, "%v", err)
 	}
 	if *evidenceDir != "" {
-		if err := writeEvidence(*evidenceDir, *signKey, r); err != nil {
+		if err := writeEvidence(*evidenceDir, *signKey, r, wl); err != nil {
 			return usageError(stderr, "%v", err)
 		}
 	}
@@ -132,7 +147,7 @@ func scanCluster(args []string, stdout, stderr io.Writer) int {
 	} else if err := os.WriteFile(*out, buf.Bytes(), 0o644); err != nil {
 		return usageError(stderr, "%v", err)
 	}
-	return ExitCode(r, *failOn)
+	return ExitCode(r, *failOn, wf.failOnNew)
 }
 
 func rescanCluster(sr *report.Report, kubeconfig, kubeContext string, stderr io.Writer) ([]load.Object, int) {

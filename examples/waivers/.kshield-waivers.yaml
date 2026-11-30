@@ -1,0 +1,24 @@
+version: 1
+waivers:
+  - check: KS-WL-001
+    namespace: ai-inference
+    kind: Deployment
+    name: qdrant
+    container: qdrant
+    reason: qdrant image runs as root, the new base image is scheduled
+    owner: platform-team
+    created: 2026-11-01
+    expires: 2027-06-01
+    ticket: SEC-42
+  - check: KS-WL-005
+    reason: the vllm shared memory volume is reviewed and accepted
+    owner: platform-team
+    created: 2026-11-01
+    expires: 2027-06-01
+  - check: KS-WL-009
+    namespace: "ai-*"
+    kind: Deployment
+    reason: seccomp rollout waits for the next kernel upgrade window
+    owner: platform-team
+    created: 2026-11-01
+    expires: 2027-06-01

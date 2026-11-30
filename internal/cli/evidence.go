@@ -34,7 +34,7 @@ func runEvidence(args []string, stdout, stderr io.Writer) int {
 	return ExitUsage
 }
 
-func writeEvidence(dir, keyPath string, r *report.Report) error {
+func writeEvidence(dir, keyPath string, r *report.Report, wl *waiverLoad) error {
 	var key ed25519.PrivateKey
 	if keyPath != "" {
 		var err error
@@ -42,7 +42,12 @@ func writeEvidence(dir, keyPath string, r *report.Report) error {
 			return err
 		}
 	}
-	return evidence.Build(dir, r, evidence.Options{Key: key})
+	opt := evidence.Options{Key: key}
+	if wl != nil {
+		opt.WaiversName = evidence.WaiversFile
+		opt.WaiversData = wl.data
+	}
+	return evidence.Build(dir, r, opt)
 }
 
 func insideDir(path, dir string) bool {

@@ -495,7 +495,7 @@ func TestExitCode(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ExitCode(&report.Report{Summary: tc.s}, tc.failOn); got != tc.want {
+			if got := ExitCode(&report.Report{Summary: tc.s}, tc.failOn, false); got != tc.want {
 				t.Fatalf("got %d want %d", got, tc.want)
 			}
 		})
@@ -786,6 +786,9 @@ func TestUsageListsNewForms(t *testing.T) {
 		"kshield checks explain <check-id|display-id> [--profile dora]",
 		"kshield profiles list [--format text|json]",
 		"kshield remediate --from <scan.json> [-f <file|dir|-> ...] [-n <ns>] [--kubeconfig <file>] [--context <name>] [--mode audit|enforce] [--allow-fqdn <name> ...] [--allow-cidr <cidr> ...] [--out <dir>]",
+		"[--waivers <file>] [--no-waivers] [--strict-waivers]",
+		"[--baseline <scan.json>] [--fail-on-new]",
+		"kshield waivers check <file>",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("usage misses %q", want)
@@ -804,7 +807,7 @@ func TestExitCodeIncomplete(t *testing.T) {
 			{Incomplete: true, Fail: 1},
 			{Incomplete: true, Warn: 1, Pass: 2},
 		} {
-			if got := ExitCode(&report.Report{Summary: s}, failOn); got != ExitIncomplete {
+			if got := ExitCode(&report.Report{Summary: s}, failOn, false); got != ExitIncomplete {
 				t.Errorf("failOn=%s summary=%+v: got %d want %d", failOn, s, got, ExitIncomplete)
 			}
 		}
