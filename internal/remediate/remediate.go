@@ -69,14 +69,15 @@ var (
 )
 
 type Options struct {
-	ScanJSON  []byte
-	Inputs    []string
-	Namespace string
-	Mode      string
-	AllowFQDN []string
-	AllowCIDR []string
-	Stdin     io.Reader
-	Objects   []load.Object
+	ScanJSON      []byte
+	Inputs        []string
+	Namespace     string
+	Mode          string
+	AllowFQDN     []string
+	AllowCIDR     []string
+	IncludeWaived bool
+	Stdin         io.Reader
+	Objects       []load.Object
 }
 
 type Bundle struct {
@@ -106,25 +107,28 @@ type patchTarget struct {
 }
 
 type builder struct {
-	cluster     bool
-	raw         []load.Object
-	literalRefs []load.ObjectRef
-	mode        string
-	scanSum     string
-	report      *report.Report
-	in          *check.Input
-	fix         *check.Input
-	fixers      map[string]Fixer
-	objects     map[load.ObjectRef]*load.Object
-	items       []*item
-	targets     []*patchTarget
-	policyNS    []string
-	policies    []map[string]any
-	kept        []load.ObjectRef
-	moved       []movedValue
-	excluded    []load.ObjectRef
-	generated   []load.ObjectRef
-	literals    []string
+	cluster       bool
+	raw           []load.Object
+	literalRefs   []load.ObjectRef
+	mode          string
+	scanSum       string
+	report        *report.Report
+	in            *check.Input
+	fix           *check.Input
+	fixers        map[string]Fixer
+	objects       map[load.ObjectRef]*load.Object
+	items         []*item
+	targets       []*patchTarget
+	policyNS      []string
+	policies      []map[string]any
+	kept          []load.ObjectRef
+	moved         []movedValue
+	excluded      []load.ObjectRef
+	generated     []load.ObjectRef
+	literals      []string
+	includeWaived bool
+	waivedKeys    map[string]bool
+	skippedWaived int
 }
 
 type flatFinding struct {
@@ -176,14 +180,16 @@ func Run(opt Options) (*Bundle, error) {
 	sum := sha256.Sum256(opt.ScanJSON)
 	newBuilder := func(literalRefs []load.ObjectRef) *builder {
 		return &builder{
-			cluster:     clusterScan,
-			mode:        mode,
-			scanSum:     hex.EncodeToString(sum[:]),
-			report:      rescan,
-			in:          in,
-			raw:         opt.Objects,
-			literalRefs: literalRefs,
-			fixers:      Fixers(),
+			cluster:       clusterScan,
+			mode:          mode,
+			scanSum:       hex.EncodeToString(sum[:]),
+			report:        rescan,
+			in:            in,
+			raw:           opt.Objects,
+			literalRefs:   literalRefs,
+			fixers:        Fixers(),
+			includeWaived: opt.IncludeWaived,
+			waivedKeys:    waivedKeysOf(sr),
 		}
 	}
 	b := newBuilder(nil)
@@ -377,7 +383,27 @@ func flatten(r *report.Report, keep func(report.CheckResult, report.Finding) boo
 			if keep != nil && !keep(c, f) {
 				continue
 			}
-			out = append(out, flatFinding{c.ID, f.Object, f.Group, f.Container, f.Path, f.Verdict})
+			verdict := f.Verdict
+			if f.Waiver != nil {
+				verdict = f.Waiver.OriginalStatus
+			}
+			out = append(out, flatFinding{c.ID, f.Object, f.Group, f.Container, f.Path, verdict})
+		}
+	}
+	return out
+}
+
+func waivedKeysOf(sr *report.Report) map[string]bool {
+	var out map[string]bool
+	for _, c := range sr.Checks {
+		for _, f := range c.Findings {
+			if f.Waiver == nil {
+				continue
+			}
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[report.Fingerprint(c.ID, f)] = true
 		}
 	}
 	return out
@@ -437,6 +463,10 @@ func (b *builder) collect() error {
 			return fmt.Errorf("check %s: %d findings on the second run, %d in the report", cr.ID, len(cfs), len(findings))
 		}
 		for i, f := range findings {
+			if !b.includeWaived && b.waivedKeys[report.Fingerprint(cr.ID, f)] {
+				b.skippedWaived++
+				continue
+			}
 			it := &item{checkID: cr.ID, display: cr.Display, title: cr.Title, fix: c.Fix, finding: f, cf: cfs[i], action: ActionManual}
 			b.items = append(b.items, it)
 		}

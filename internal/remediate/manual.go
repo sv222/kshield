@@ -177,6 +177,9 @@ func (b *builder) manual() []byte {
 	var m manualWriter
 	m.f("# kshield remediation\n\n")
 	m.f("Mode: %s. Profile: %s (sha256 %s). scan.json sha256: %s.\n\n", code(b.mode), code(b.report.Profile.ID), code(b.report.Profile.SHA256), code(b.scanSum))
+	if b.skippedWaived > 0 {
+		m.f("Waived findings: %d findings of the scan are waived and skipped. Pass %s to include them.\n\n", b.skippedWaived, code("--include-waived"))
+	}
 	if b.cluster {
 		m.f("Source: a cluster scan. `base/manifests.yaml` holds only the live objects that the patches change, read from the cluster just now. ")
 		m.f("It has no `status`, no server-set metadata and no Secret or ConfigMap.\n\n")

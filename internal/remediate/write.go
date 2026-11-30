@@ -76,6 +76,7 @@ type remediationJSON struct {
 	Profile       profileJSON    `json:"profile"`
 	Mode          string         `json:"mode"`
 	ScanSHA256    string         `json:"scanSha256"`
+	WaivedSkipped int            `json:"waivedSkipped,omitempty"`
 	Items         []itemJSON     `json:"items"`
 	PSSNonAI      []pssNonAIJSON `json:"pssNonAI,omitempty"`
 }
@@ -177,6 +178,7 @@ func (b *builder) remediationJSON() ([]byte, error) {
 		Profile:       profileJSON{ID: b.report.Profile.ID, SHA256: b.report.Profile.SHA256},
 		Mode:          b.mode,
 		ScanSHA256:    b.scanSum,
+		WaivedSkipped: b.skippedWaived,
 		Items:         []itemJSON{},
 	}
 	for _, it := range b.items {
