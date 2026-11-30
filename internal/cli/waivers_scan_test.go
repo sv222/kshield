@@ -181,7 +181,7 @@ func TestScanBaseline(t *testing.T) {
 	if r.Baseline == nil || r.Baseline.New != 0 || r.Baseline.Unchanged == 0 {
 		t.Fatalf("baseline info %+v", r.Baseline)
 	}
-	code, out, _ = run(t, "", "scan", "manifest", "-f", root, "--deterministic", "--format", "json", "--baseline", baseline)
+	code, _, _ = run(t, "", "scan", "manifest", "-f", root, "--deterministic", "--format", "json", "--baseline", baseline)
 	if code != ExitFindings {
 		t.Fatalf("without --fail-on-new the exit code follows the findings: %d", code)
 	}

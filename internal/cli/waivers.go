@@ -50,7 +50,7 @@ func waiversCheck(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return usageError(stderr, "%v", err)
 	}
-	fmt.Fprintf(stdout, "waivers %s: version %d, %d entries\n", args[0], waivers.Version, len(set.Waivers))
+	_, _ = fmt.Fprintf(stdout, "waivers %s: version %d, %d entries\n", args[0], waivers.Version, len(set.Waivers))
 	for i, w := range set.Waivers {
 		scope := "broad"
 		if !w.Broad() {
@@ -65,7 +65,7 @@ func waiversCheck(args []string, stdout, stderr io.Writer) int {
 		if w.Ticket != "" {
 			ticket = " ticket=" + w.Ticket
 		}
-		fmt.Fprintf(stdout, "entry %d: check %s %s owner=%s created=%s expires=%s (%s)%s\n", i, w.Check, scope, w.Owner, w.Created, w.Expires, left, ticket)
+		_, _ = fmt.Fprintf(stdout, "entry %d: check %s %s owner=%s created=%s expires=%s (%s)%s\n", i, w.Check, scope, w.Owner, w.Created, w.Expires, left, ticket)
 	}
 	return ExitOK
 }
