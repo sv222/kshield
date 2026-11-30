@@ -47,6 +47,7 @@ const usage = `usage:
   kshield checks list [--profile dora] [--format text|json]
   kshield checks explain <check-id|display-id> [--profile dora]
   kshield profiles list [--format text|json]
+  kshield waivers check <file>
   kshield evidence verify <dir> [--pub-key <file>]
   kshield evidence keygen --out <prefix>
   kshield version
@@ -93,6 +94,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runChecks(args[1:], stdout, stderr)
 	case "profiles":
 		return runProfiles(args[1:], stdout, stderr)
+	case "waivers":
+		return runWaivers(args[1:], stdout, stderr)
 	case "evidence":
 		return runEvidence(args[1:], stdout, stderr)
 	default:
