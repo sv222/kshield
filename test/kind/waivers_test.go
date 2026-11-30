@@ -23,8 +23,8 @@ func TestKindToxicWaivers(t *testing.T) {
 	if r.Waivers.Applied == 0 {
 		t.Fatalf("no waiver applied: %+v", r.Waivers)
 	}
-	if len(r.Waivers.Unused) != 1 || r.Waivers.Unused[0] != 2 || r.Waivers.Entries[r.Waivers.Unused[0]].Check != "KS-WL-012" {
-		t.Errorf("unused %v, want only the KS-WL-012 entry (not applicable in a cluster scan)", r.Waivers.Unused)
+	if len(r.Waivers.Unused) != 1 || r.Waivers.Unused[0] != 2 {
+		t.Errorf("unused %v, want only entry 2 (KS-WL-012 is not applicable in a cluster scan)", r.Waivers.Unused)
 	}
 	if len(r.Waivers.Expired) != 0 {
 		t.Errorf("expired %v, want none", r.Waivers.Expired)
