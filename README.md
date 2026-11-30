@@ -132,15 +132,16 @@ The hardened Ollama and vLLM examples and what the engines need to run as non-ro
 ### Report formats
 
 ```bash
-kshield scan manifest -f app.yaml --format text|json|html|pdf|sarif [--out <path>] [--fail-on fail|warn|never] [--deterministic]
+kshield scan manifest -f app.yaml --format text|json|html|pdf|sarif [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--waivers <file>] [--baseline <scan.json>]
 ```
 
 - `text` (default) for the terminal.
 - `json` is the stable report contract (`kshield.report/v1`).
 - `html` is one self-contained page with no scripts and no network requests.
 - `pdf` for people who want a document (needs `--out`).
-- `sarif` is SARIF 2.1.0 for GitHub code scanning and other SARIF tools.
+- `sarif` is SARIF 2.1.0 for GitHub code scanning and other SARIF tools. A waived result carries `suppressions` (kind `external`, status `accepted`, the waiver reason as justification) and keeps its level. With `--baseline`, each result carries `baselineState` (`new`, `unchanged` or `absent`).
 - `--deterministic` gives byte-identical output for the same input.
+- The text, HTML and PDF reports show waived findings with the waiver owner and the expiry date, and a `Waivers` section lists every entry with its status (applied, expired, unused, broad).
 
 ### Cluster scan
 
@@ -212,6 +213,72 @@ kshield remediate --from scan.json -f app.yaml --out fix --apply
 - A field that another field manager owns is a conflict and stops the apply (exit 4). `--force-conflicts` takes the field over. Review who owns it first.
 - RBAC: `deploy/rbac/kshield-apply.yaml` holds two ClusterRoles, `kshield-apply` (create and patch on the three policy kinds) and `kshield-apply-patches` (patch on the workload kinds, only for `--apply-patches`).
 
+### Waivers and baselines
+
+A waivers file records accepted risks: which finding, why, who owns it, until when. A waived finding no longer fails the build. It stays visible in every report and in the evidence bundle with its original status. For DORA and NIS2 work, a documented risk acceptance with an owner and an expiry is itself audit evidence.
+
+```bash
+kshield scan manifest -f k8s/ --waivers waivers.yaml
+```
+
+```yaml
+version: 1
+waivers:
+  - check: KS-WL-001
+    namespace: ai-inference
+    kind: Deployment
+    name: qdrant
+    container: qdrant
+    reason: qdrant image runs as root, the new base image is scheduled
+    owner: platform-team
+    created: 2026-11-01
+    expires: 2027-06-01
+    ticket: SEC-42
+```
+
+- `check` takes the check id (`KS-WL-001`) or the display id of the profile (`DORA-CH2-001`, `NIS2-K8S-001`). `namespace`, `kind`, `name` and `container` narrow the waiver; `*` and shell globs are allowed. Without `namespace`, `kind` and `name` the waiver covers every object of that check, and the report flags it as broad.
+- `reason` needs at least 10 characters, `owner` is required, `expires` is a `YYYY-MM-DD` date at most 365 days after `created`. An unknown field, a missing field, a bad date or an expiry over 365 days is an input error (exit 2).
+- Only FAIL and WARN findings can be waived. PASS, INFO and UNKNOWN findings are never waived; UNKNOWN stays visible because it means the scan is incomplete.
+- An expired waiver does not apply and the report lists it under expired waivers. A waiver that matches nothing is listed under unused waivers. Neither changes the exit code. `--strict-waivers` turns both into exit 2.
+- Without `--waivers`, scan reads `.kshield-waivers.yaml` from the current directory when it exists and prints one line about it. `--no-waivers` turns that off. A sample is in `examples/waivers/`.
+- `kshield waivers check <file>` validates a file and prints each entry with the days left before expiry. Exit 0 when valid, 2 when not. Use it as a pre-commit hook.
+- The JSON report gives each waived finding a `waiver` block (entry index, reason, owner, expiry, ticket, `original_status`) and a top level `waivers` block (file, sha256, applied, expired, unused, broad).
+- The evidence bundle copies the waivers file and records its sha256, so the signature covers the accepted risks. `evidence verify` fails when the copy was changed.
+
+A baseline marks each finding as new or unchanged against an earlier `scan.json`, and `--fail-on-new` fails the build only on new findings:
+
+```bash
+kshield scan manifest -f k8s/ --baseline scan.json --fail-on-new
+```
+
+- Each finding gets `baseline: new` or `unchanged`. Findings of the baseline that are gone are listed as `absent` (fixed since the baseline). SARIF carries the same states in `baselineState`.
+- A baseline from another profile or with an incompatible `scan.json` schema version is an input error (exit 2). `--fail-on-new` needs `--baseline`, otherwise exit 2.
+- Waived findings never count for `--fail-on-new`.
+
+Keep the last scan of the main branch as an artifact and scan pull requests against it:
+
+```yaml
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: go install github.com/sv222/kshield/cmd/kshield@v0.4.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: kshield-baseline
+          path: .
+        continue-on-error: true
+      - run: kshield scan manifest -f k8s/ --baseline baseline-scan.json --fail-on-new --format sarif --out kshield.sarif
+      - run: cp kshield.sarif baseline-scan.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kshield-baseline
+          path: baseline-scan.json
+```
+
+The first run on a branch has no baseline artifact, `continue-on-error` keeps the download from failing the job, and the scan then reports every finding as new. Each run updates the artifact, so the next run only sees what is new since it. Pin the actions to the versions your security rules require.
+
 ### Exit codes
 
 | Code | Meaning |
@@ -223,6 +290,8 @@ kshield remediate --from scan.json -f app.yaml --out fix --apply
 | 4 | `remediate --apply` failed while applying (a conflict, a denied write or an API error) |
 
 `remediate --apply` returns 2 when it refuses: a missing CRD without `--skip-missing-crds`, no terminal without `--yes`, or an answer other than yes.
+
+With `--baseline` and `--fail-on-new`, exit 1 means only findings that are new since the baseline at or above `--fail-on`. `--strict-waivers` returns 2 when the waivers file holds an expired or an unused entry. `waivers check` returns 2 for an invalid waivers file.
 
 ## DORA mapping
 
@@ -252,7 +321,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.27.4"
-      - run: go install github.com/sv222/kshield/cmd/kshield@v0.1.0
+      - run: go install github.com/sv222/kshield/cmd/kshield@v0.4.0
       - run: kshield scan manifest -f k8s/ --format sarif --out kshield.sarif --fail-on never
       - uses: github/codeql-action/upload-sarif@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4.39.2
         with:

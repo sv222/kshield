@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Waivers. A waivers file (YAML, `version: 1`) records accepted risks: the check, an optional namespace, kind, name and container (with `*` and shell globs), a reason, an owner, a `created` date and an `expires` date at most 365 days after it, and an optional ticket. `--waivers <file>` works on `scan manifest` and `scan cluster`; without it, scan reads `.kshield-waivers.yaml` from the current directory when it exists and prints one line about it; `--no-waivers` turns that off. A FAIL or WARN finding that a valid waiver matches gets the status `WAIVED` and keeps its original status in the report; `WAIVED` does not count for `--fail-on`. PASS, INFO and UNKNOWN findings are never waived. An expired waiver does not apply and is listed under expired waivers; a waiver that matches nothing is listed under unused waivers; neither changes the exit code, and `--strict-waivers` turns both into exit 2. A broad waiver (no namespace, kind and name) is flagged in every report. Unknown fields, missing required fields, bad dates and an expiry over 365 days are input errors (exit 2) that name the file and the entry index. `kshield waivers check <file>` validates a file and prints each entry with the days left before expiry (exit 0 when valid, 2 when not).
+- Baselines. `--baseline <scan.json>` on both scan commands marks each finding as `new` or `unchanged` against an earlier scan, using the SARIF fingerprint of the finding as the key. Findings of the baseline that are gone are listed as `absent` (fixed since the baseline). SARIF carries `baselineState` (`new`, `unchanged`, `absent`). A baseline from another profile or with an incompatible `scan.json` schema version is an input error (exit 2). `--fail-on-new` counts only new findings at or above `--fail-on` for the exit code and needs `--baseline`.
+- Waivers and baselines in the reports: the text report shows `[WAIVED]` lines with the owner and the expiry date, a waived count in the summary, the expired, unused and broad waiver lists, and a baseline line. The JSON report gives each waived finding a `waiver` block (index, reason, owner, expires, ticket, `original_status`) and a top level `waivers` block (file, sha256, applied, expired, unused, broad), and a top level `baseline` block (file, sha256, new, unchanged, absent). The HTML and PDF reports have a `Waivers` section. SARIF marks waived results with `suppressions` (kind `external`, status `accepted`, the reason as justification) and keeps their level.
+- The evidence bundle copies the waivers file into the pack and records its sha256, so the signature covers the accepted risks. `evidence verify` fails when the copy was changed.
+- `remediate` skips findings that a waiver in scan.json covers and says how many in `remediation.json` (`waivedSkipped`) and in `MANUAL.md`. `remediate --include-waived` keeps the old behaviour.
+- `examples/waivers/.kshield-waivers.yaml`, a sample waivers file.
+
 ## [0.4.0] - 2026-11-21
 
 ### Added
