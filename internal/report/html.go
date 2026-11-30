@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/sv222/kshield/internal/htmlcheck"
@@ -26,9 +27,22 @@ type htmlPage struct {
 	Namespace  string
 	Cluster    *htmlCluster
 	HasUnknown bool
+	HasWaived  bool
 	Note       string
 	Checks     []htmlCheck
 	Details    []htmlCheck
+	Waivers    []htmlWaiver
+	Baseline   string
+}
+
+type htmlWaiver struct {
+	Entry   int
+	Check   string
+	Status  string
+	Owner   string
+	Expires string
+	Ticket  string
+	Reason  string
 }
 
 type htmlCluster struct {
@@ -73,6 +87,7 @@ type htmlFinding struct {
 	Path      string
 	Message   string
 	Source    string
+	Waiver    string
 }
 
 func WriteHTML(w io.Writer, r *Report) error {
@@ -110,6 +125,25 @@ func buildHTMLPage(r *Report) (*htmlPage, error) {
 		p.Cluster = &htmlCluster{Context: c.Context, Server: c.Server, Namespaces: namespacesLabel(c), NodeProbe: nodeProbeLabel(c)}
 	}
 	p.HasUnknown = r.Summary.Unknown > 0
+	p.HasWaived = r.Summary.Waived > 0
+	if b := r.Baseline; b != nil {
+		p.Baseline = fmt.Sprintf("%d new, %d unchanged, %d absent", b.New, b.Unchanged, len(b.Absent))
+	}
+	if w := r.Waivers; w != nil {
+		for i, e := range w.Entries {
+			status := "applied"
+			switch {
+			case slices.Contains(w.Expired, i):
+				status = "expired"
+			case slices.Contains(w.Unused, i):
+				status = "unused"
+			}
+			if e.Broad {
+				status += ", broad"
+			}
+			p.Waivers = append(p.Waivers, htmlWaiver{Entry: i, Check: e.Check, Status: status, Owner: e.Owner, Expires: e.Expires, Ticket: e.Ticket, Reason: e.Reason})
+		}
+	}
 	for _, in := range r.Scan.Inputs {
 		p.Inputs = append(p.Inputs, inputLabel(in))
 	}
@@ -164,6 +198,9 @@ func htmlFindingOf(f Finding) htmlFinding {
 	if f.Source != nil {
 		hf.Source = fmt.Sprintf("%s:%d", inputLabel(f.Source.File), f.Source.Line)
 	}
+	if f.Waiver != nil {
+		hf.Waiver = fmt.Sprintf("%s until %s: %s", f.Waiver.Owner, f.Waiver.Expires, f.Waiver.Reason)
+	}
 	return hf
 }
 
@@ -188,6 +225,8 @@ func verdictClass(v string) string {
 		return "v-na"
 	case VerdictUnknown:
 		return "v-unknown"
+	case VerdictWaived:
+		return "v-waived"
 	}
 	return "v-other"
 }

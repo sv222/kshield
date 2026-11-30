@@ -37,7 +37,13 @@ func WriteText(w io.Writer, r *Report) error {
 	if s.Unknown > 0 {
 		unknown = fmt.Sprintf(" %d UNKNOWN,", s.Unknown)
 	}
-	fmt.Fprintf(&b, "Summary: %d FAIL,%s %d WARN, %d PASS, %d INFO, %d N/A\n", s.Fail, unknown, s.Warn, s.Pass, s.Info, s.NA)
+	waived := ""
+	if s.Waived > 0 {
+		waived = fmt.Sprintf(", %d WAIVED", s.Waived)
+	}
+	fmt.Fprintf(&b, "Summary: %d FAIL,%s %d WARN, %d PASS, %d INFO, %d N/A%s\n", s.Fail, unknown, s.Warn, s.Pass, s.Info, s.NA, waived)
+	writeWaiverLines(&b, r)
+	writeBaselineLine(&b, r)
 	for _, e := range r.Errors {
 		fmt.Fprintf(&b, "error: %s\n", e)
 	}
@@ -46,6 +52,40 @@ func WriteText(w io.Writer, r *Report) error {
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+func writeWaiverLines(b *strings.Builder, r *Report) {
+	if r.Waivers == nil {
+		return
+	}
+	if w := r.Waivers; len(w.Expired) > 0 {
+		fmt.Fprintf(b, "Expired waivers: %s\n", waiverIndexes(w.Expired, r))
+	}
+	if w := r.Waivers; len(w.Unused) > 0 {
+		fmt.Fprintf(b, "Unused waivers: %s\n", waiverIndexes(w.Unused, r))
+	}
+	if w := r.Waivers; len(w.Broad) > 0 {
+		fmt.Fprintf(b, "Broad waivers: %s\n", waiverIndexes(w.Broad, r))
+	}
+}
+
+func waiverIndexes(indexes []int, r *Report) string {
+	entries := make([]string, 0, len(indexes))
+	for _, i := range indexes {
+		check := ""
+		if r.Waivers != nil && i < len(r.Waivers.Entries) {
+			check = r.Waivers.Entries[i].Check
+		}
+		entries = append(entries, fmt.Sprintf("entry %d %s", i, check))
+	}
+	return strings.Join(entries, ", ")
+}
+
+func writeBaselineLine(b *strings.Builder, r *Report) {
+	if r.Baseline == nil {
+		return
+	}
+	fmt.Fprintf(b, "Baseline: %d new, %d unchanged, %d absent\n", r.Baseline.New, r.Baseline.Unchanged, len(r.Baseline.Absent))
 }
 
 func writeCheck(b *strings.Builder, c CheckResult) {
@@ -66,6 +106,9 @@ func writeCheck(b *strings.Builder, c CheckResult) {
 		}
 		b.WriteString(": ")
 		b.WriteString(f.Message)
+		if f.Waiver != nil {
+			fmt.Fprintf(b, " (waived by %s until %s)", f.Waiver.Owner, f.Waiver.Expires)
+		}
 		b.WriteString("\n")
 	}
 	var parts []string

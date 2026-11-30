@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -65,12 +66,20 @@ type sarifRule struct {
 }
 
 type sarifResult struct {
-	RuleID              string            `json:"ruleId"`
-	RuleIndex           int               `json:"ruleIndex"`
-	Level               string            `json:"level"`
-	Message             sarifText         `json:"message"`
-	Locations           []sarifLocation   `json:"locations"`
-	PartialFingerprints map[string]string `json:"partialFingerprints"`
+	RuleID              string             `json:"ruleId"`
+	RuleIndex           int                `json:"ruleIndex"`
+	Level               string             `json:"level"`
+	Message             sarifText          `json:"message"`
+	Locations           []sarifLocation    `json:"locations"`
+	PartialFingerprints map[string]string  `json:"partialFingerprints"`
+	Suppressions        []sarifSuppression `json:"suppressions,omitempty"`
+	BaselineState       string             `json:"baselineState,omitempty"`
+}
+
+type sarifSuppression struct {
+	Kind          string `json:"kind"`
+	Status        string `json:"status"`
+	Justification string `json:"justification"`
 }
 
 type sarifLocation struct {
@@ -118,15 +127,32 @@ func WriteSARIF(w io.Writer, r *Report) error {
 			ShortDescription: sarifText{Text: c.Title},
 			Properties:       sarifRuleProps{Tags: []string{c.Fix, c.Severity}},
 		})
-		if _, ok := sarifLevels[c.Verdict]; !ok && c.Verdict != VerdictUnknown {
+		if _, ok := sarifLevels[c.Verdict]; !ok && c.Verdict != VerdictUnknown && c.Verdict != VerdictWaived {
 			continue
 		}
 		for _, f := range c.Findings {
 			level, ok := sarifLevels[f.Verdict]
-			if !ok {
+			var sup []sarifSuppression
+			if !ok && f.Waiver != nil {
+				level = sarifLevels[f.Waiver.OriginalStatus]
+				sup = []sarifSuppression{{Kind: "external", Status: "accepted", Justification: f.Waiver.Reason}}
+			}
+			if level == "" {
 				continue
 			}
-			run.Results = append(run.Results, sarifFinding(c.ID, i, level, f))
+			res := sarifFinding(c.ID, i, level, f)
+			res.Suppressions = sup
+			res.BaselineState = f.Baseline
+			run.Results = append(run.Results, res)
+		}
+	}
+	if r.Baseline != nil {
+		for _, a := range r.Baseline.Absent {
+			idx := slices.IndexFunc(r.Checks, func(c CheckResult) bool { return c.ID == a.Check })
+			if idx < 0 {
+				continue
+			}
+			run.Results = append(run.Results, sarifAbsent(idx, a))
 		}
 	}
 	enc := json.NewEncoder(w)
@@ -152,14 +178,32 @@ func sarifFinding(checkID string, index int, level string, f Finding) sarifResul
 			loc.PhysicalLocation.Region = &sarifRegion{StartLine: f.Source.Line}
 		}
 	}
-	sum := sha256.Sum256([]byte(strings.Join([]string{checkID, obj, f.Group, f.Container, f.Path, stableMessage(f.Message)}, "|")))
 	return sarifResult{
 		RuleID:              checkID,
 		RuleIndex:           index,
 		Level:               level,
 		Message:             sarifText{Text: f.Message + " (" + obj + ")"},
 		Locations:           []sarifLocation{loc},
-		PartialFingerprints: map[string]string{sarifFingerprint: hex.EncodeToString(sum[:])},
+		PartialFingerprints: map[string]string{sarifFingerprint: Fingerprint(checkID, f)},
+	}
+}
+
+func Fingerprint(checkID string, f Finding) string {
+	joined := strings.Join([]string{checkID, f.Object.String(), f.Group, f.Container, f.Path, stableMessage(f.Message)}, "|")
+	sum := sha256.Sum256([]byte(joined))
+	return hex.EncodeToString(sum[:])
+}
+
+func sarifAbsent(index int, a AbsentFinding) sarifResult {
+	obj := a.Object.String()
+	return sarifResult{
+		RuleID:              a.Check,
+		RuleIndex:           index,
+		Level:               "none",
+		Message:             sarifText{Text: a.Message + " (" + obj + ") (fixed since the baseline)"},
+		Locations:           []sarifLocation{{LogicalLocations: []sarifLogical{{FullyQualifiedName: obj}}}},
+		PartialFingerprints: map[string]string{sarifFingerprint: Fingerprint(a.Check, Finding{Object: a.Object, Group: a.Group, Container: a.Container, Path: a.Path, Message: a.Message})},
+		BaselineState:       BaselineAbsent,
 	}
 }
 

@@ -63,6 +63,8 @@ func verdictRGB(v string) [3]int {
 		return [3]int{0x0b, 0x5c, 0xad}
 	case VerdictUnknown:
 		return [3]int{0x66, 0x39, 0xba}
+	case VerdictWaived:
+		return [3]int{0x1a, 0x7f, 0x37}
 	}
 	return [3]int{0x6e, 0x77, 0x81}
 }
@@ -358,6 +360,9 @@ func (d *pdfDoc) render(page *htmlPage) {
 		pdfInputRows(page, kv)
 	}
 	kv("Namespace", page.Namespace)
+	if page.Baseline != "" {
+		kv("Baseline", page.Baseline)
+	}
 	kv("Started at", r.Scan.StartedAt)
 	kv("Objects", fmt.Sprint(r.Scan.Objects))
 	kv("AI workloads", fmt.Sprint(r.Scan.AIWorkloads))
@@ -372,6 +377,10 @@ func (d *pdfDoc) render(page *htmlPage) {
 	step := 34.0
 	if r.Summary.Unknown > 0 {
 		counts = slices.Insert(counts, 1, pdfCount{r.Summary.Unknown, VerdictUnknown})
+		step = 30
+	}
+	if r.Summary.Waived > 0 {
+		counts = slices.Insert(counts, slices.IndexFunc(counts, func(c pdfCount) bool { return c.v == VerdictWarn }), pdfCount{r.Summary.Waived, VerdictWaived})
 		step = 30
 	}
 	row := pdfRow{h: d.lineH(stH3)}
@@ -429,6 +438,17 @@ func (d *pdfDoc) render(page *htmlPage) {
 		}
 	}
 
+	if len(page.Waivers) > 0 {
+		d.heading(stH2, "Waivers", 6)
+		for _, w := range page.Waivers {
+			text := fmt.Sprintf("entry %d %s - %s, owner %s, expires %s: %s", w.Entry, w.Check, w.Status, w.Owner, w.Expires, w.Reason)
+			if w.Ticket != "" {
+				text += " (ticket " + w.Ticket + ")"
+			}
+			d.place(true, append(d.labeled(pdfMargin, 10, stSmallB, w.Status, stSmall, text), gap(0.8))...)
+		}
+	}
+
 	d.heading(stH2, "Errors", 6)
 	if len(r.Errors) == 0 {
 		d.place(false, d.para(pdfMargin, stSmall, "No errors.")...)
@@ -471,6 +491,9 @@ func (d *pdfDoc) findingRows(c htmlCheck, f htmlFinding) []pdfRow {
 		field("container", stValue, f.Container)
 	}
 	field("path", stValue, f.Path)
+	if f.Waiver != "" {
+		field("waiver", verdictStyle(VerdictWaived, 8.5), f.Waiver)
+	}
 	if f.Source != "" {
 		field("source", stValue, f.Source)
 	}

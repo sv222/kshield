@@ -55,6 +55,11 @@ blockquote { margin: 4px 0 0; padding: 6px 12px; border-left: 3px solid var(--li
 .verdict.v-unknown { background: #6639ba; }
 .check.v-unknown { border-left-color: #6639ba; }
 {{- end}}
+{{- if .HasWaived}}
+.counts .v-waived { border-top-color: #1a7f37; }
+.verdict.v-waived { background: #1a7f37; }
+.check.v-waived { border-left-color: #1a7f37; }
+{{- end}}
 @media print {
   body { max-width: none; padding: 0; font-size: 10pt; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -92,6 +97,9 @@ blockquote { margin: 4px 0 0; padding: 6px 12px; border-left: 3px solid var(--li
 {{- else}}none{{end}}</td></tr>
 {{- end}}
 <tr><th>Namespace</th><td>{{.Namespace}}</td></tr>
+{{- if .Baseline}}
+<tr><th>Baseline</th><td>{{.Baseline}}</td></tr>
+{{- end}}
 <tr><th>Started at</th><td>{{.R.Scan.StartedAt}}</td></tr>
 <tr><th>Objects</th><td>{{.R.Scan.Objects}}</td></tr>
 <tr><th>AI workloads</th><td>{{.R.Scan.AIWorkloads}}</td></tr>
@@ -106,6 +114,9 @@ blockquote { margin: 4px 0 0; padding: 6px 12px; border-left: 3px solid var(--li
 <li class="v-fail"><b>{{.R.Summary.Fail}}</b>FAIL</li>
 {{- if .R.Summary.Unknown}}
 <li class="v-unknown"><b>{{.R.Summary.Unknown}}</b>UNKNOWN</li>
+{{- end}}
+{{- if .R.Summary.Waived}}
+<li class="v-waived"><b>{{.R.Summary.Waived}}</b>WAIVED</li>
 {{- end}}
 <li class="v-warn"><b>{{.R.Summary.Warn}}</b>WARN</li>
 <li class="v-pass"><b>{{.R.Summary.Pass}}</b>PASS</li>
@@ -159,6 +170,9 @@ blockquote { margin: 4px 0 0; padding: 6px 12px; border-left: 3px solid var(--li
 {{- end}}
 <dt>path</dt><dd><code>{{.Path}}</code></dd>
 <dt>message</dt><dd>{{.Message}}</dd>
+{{- if .Waiver}}
+<dt>waiver</dt><dd>{{.Waiver}}</dd>
+{{- end}}
 {{- if .Source}}
 <dt>source</dt><dd><code>{{.Source}}</code></dd>
 {{- end}}
@@ -170,6 +184,19 @@ blockquote { margin: 4px 0 0; padding: 6px 12px; border-left: 3px solid var(--li
 <p>No findings.</p>
 {{- end}}
 </section>
+{{- if .Waivers}}
+<section id="waivers">
+<h2>Waivers</h2>
+<table>
+<thead><tr><th>Entry</th><th>Check</th><th>Status</th><th>Owner</th><th>Expires</th><th>Reason</th><th>Ticket</th></tr></thead>
+<tbody>
+{{- range .Waivers}}
+<tr><td>{{.Entry}}</td><td><code>{{.Check}}</code></td><td>{{.Status}}</td><td>{{.Owner}}</td><td>{{.Expires}}</td><td>{{.Reason}}</td><td>{{.Ticket}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+</section>
+{{- end}}
 <section id="errors">
 <h2>Errors</h2>
 {{- if .R.Errors}}
