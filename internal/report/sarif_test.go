@@ -255,15 +255,31 @@ func TestSARIFStdin(t *testing.T) {
 	}
 }
 
-func TestSARIFNoSource(t *testing.T) {
-	r := sampleReport()
-	r.Checks[0].Findings[0].Source = nil
-	loc := decodeSARIF(t, renderSARIF(t, r)).Runs[0].Results[0].Locations[0]
-	if loc.PhysicalLocation != nil {
-		t.Fatalf("physical location %+v for a finding with no source", loc.PhysicalLocation)
-	}
-	if len(loc.LogicalLocations) != 1 || loc.LogicalLocations[0].FullyQualifiedName != "Deployment/ai-inference/vllm" {
-		t.Fatalf("logical locations = %+v", loc.LogicalLocations)
+func TestSARIFNoSourceGetsObjectLocation(t *testing.T) {
+	for _, tc := range []struct{ kind, namespace, name, fqn, uri string }{
+		{"Deployment", "ai-inference", "vllm", "Deployment/ai-inference/vllm", "cluster/Deployment/ai-inference/vllm"},
+		{"Node", "", "worker-1", "Node/worker-1", "cluster/Node/worker-1"},
+		{"ClusterRole", "", "system:node", "ClusterRole/system:node", "cluster/ClusterRole/system:node"},
+	} {
+		t.Run(tc.fqn, func(t *testing.T) {
+			r := sampleReport()
+			f := &r.Checks[0].Findings[0]
+			f.Source = nil
+			f.Object.Kind, f.Object.Namespace, f.Object.Name = tc.kind, tc.namespace, tc.name
+			loc := decodeSARIF(t, renderSARIF(t, r)).Runs[0].Results[0].Locations[0]
+			if loc.PhysicalLocation == nil {
+				t.Fatal("physical location missing for a finding with no source")
+			}
+			if uri := loc.PhysicalLocation.ArtifactLocation.URI; uri != tc.uri {
+				t.Errorf("uri = %q, want %q", uri, tc.uri)
+			}
+			if loc.PhysicalLocation.Region == nil || loc.PhysicalLocation.Region.StartLine != 1 {
+				t.Errorf("region = %+v, want startLine 1", loc.PhysicalLocation.Region)
+			}
+			if len(loc.LogicalLocations) != 1 || loc.LogicalLocations[0].FullyQualifiedName != tc.fqn {
+				t.Errorf("logical locations = %+v", loc.LogicalLocations)
+			}
+		})
 	}
 }
 

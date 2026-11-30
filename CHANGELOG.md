@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `remediate` skips findings that a waiver in scan.json covers and says how many in `remediation.json` (`waivedSkipped`) and in `MANUAL.md`. `remediate --include-waived` keeps the old behaviour.
 - `examples/waivers/.kshield-waivers.yaml`, a sample waivers file.
 
+### Fixed
+
+- SARIF results of `scan cluster` now have a file location, so GitHub code scanning can display them. A finding without a source file gets the URI `cluster/<kind>/<namespace>/<name>` (`cluster/<kind>/<name>` without a namespace) at line 1. It is not a file in the repository. Fingerprints and baselines do not change.
+
 ## [0.4.0] - 2026-11-21
 
 ### Added

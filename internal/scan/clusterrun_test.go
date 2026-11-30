@@ -1,7 +1,9 @@
 package scan
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -310,5 +312,50 @@ func TestClusterForbiddenSecurityPoliciesIsUnknown(t *testing.T) {
 	assertUnknown(t, r, "KS-AI-013")
 	if !r.Summary.Incomplete || len(r.Errors) != 1 || !strings.Contains(r.Errors[0], "securitypolicies") {
 		t.Fatalf("errors %v incomplete %v", r.Errors, r.Summary.Incomplete)
+	}
+}
+
+func TestClusterSARIFResultsHaveLocation(t *testing.T) {
+	r := scanCluster(t, clustertest.New(routeObjects()...), ClusterOptions{})
+	var buf bytes.Buffer
+	if err := report.WriteSARIF(&buf, r); err != nil {
+		t.Fatal(err)
+	}
+	var log struct {
+		Runs []struct {
+			Results []struct {
+				RuleID    string `json:"ruleId"`
+				Locations []struct {
+					PhysicalLocation struct {
+						ArtifactLocation struct {
+							URI string `json:"uri"`
+						} `json:"artifactLocation"`
+						Region struct {
+							StartLine int `json:"startLine"`
+						} `json:"region"`
+					} `json:"physicalLocation"`
+					LogicalLocations []struct {
+						FullyQualifiedName string `json:"fullyQualifiedName"`
+					} `json:"logicalLocations"`
+				} `json:"locations"`
+			} `json:"results"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &log); err != nil {
+		t.Fatal(err)
+	}
+	uris := map[string]bool{}
+	for _, res := range log.Runs[0].Results {
+		loc := res.Locations[0]
+		uri := loc.PhysicalLocation.ArtifactLocation.URI
+		if want := "cluster/" + loc.LogicalLocations[0].FullyQualifiedName; uri != want || loc.PhysicalLocation.Region.StartLine != 1 {
+			t.Errorf("%s: uri %q startLine %d, want %q startLine 1", res.RuleID, uri, loc.PhysicalLocation.Region.StartLine, want)
+		}
+		uris[uri] = true
+	}
+	for _, want := range []string{"cluster/Deployment/ai/vllm", "cluster/HTTPRoute/ai/chat", "cluster/Namespace/ai"} {
+		if !uris[want] {
+			t.Errorf("no result at %q in %v", want, uris)
+		}
 	}
 }

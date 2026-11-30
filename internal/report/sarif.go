@@ -13,6 +13,7 @@ const (
 	sarifVersion     = "2.1.0"
 	sarifSchema      = "https://json.schemastore.org/sarif-2.1.0.json"
 	sarifFingerprint = "kshield/v1"
+	sarifObjectRoot  = "cluster/"
 
 	LivePodPrefix = "live pod "
 )
@@ -161,12 +162,16 @@ func sarifInvocationOf(r *Report) sarifInvocation {
 
 func sarifFinding(checkID string, index int, level string, f Finding) sarifResult {
 	obj := f.Object.String()
-	loc := sarifLocation{LogicalLocations: []sarifLogical{{FullyQualifiedName: obj}}}
-	if f.Source != nil {
-		loc.PhysicalLocation = &sarifPhysical{ArtifactLocation: sarifArtifact{URI: sarifURI(f.Source.File)}}
-		if f.Source.Line > 0 {
-			loc.PhysicalLocation.Region = &sarifRegion{StartLine: f.Source.Line}
-		}
+	src := f.Source
+	if src == nil {
+		src = &Source{File: sarifObjectRoot + obj, Line: 1}
+	}
+	loc := sarifLocation{
+		PhysicalLocation: &sarifPhysical{ArtifactLocation: sarifArtifact{URI: sarifURI(src.File)}},
+		LogicalLocations: []sarifLogical{{FullyQualifiedName: obj}},
+	}
+	if src.Line > 0 {
+		loc.PhysicalLocation.Region = &sarifRegion{StartLine: src.Line}
 	}
 	return sarifResult{
 		RuleID:              checkID,
