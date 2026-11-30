@@ -50,6 +50,9 @@ func waiversCheck(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return usageError(stderr, "%v", err)
 	}
+	if err := set.CheckCreated(now); err != nil {
+		return usageError(stderr, "%v", err)
+	}
 	_, _ = fmt.Fprintf(stdout, "waivers %s: version %d, %d entries\n", args[0], waivers.Version, len(set.Waivers))
 	for i, w := range set.Waivers {
 		scope := "broad"
@@ -135,6 +138,9 @@ func (f *waiverScanFlags) apply(r *report.Report, stderr io.Writer) (*waiverLoad
 	}
 	now, err := waivers.Now()
 	if err != nil {
+		return nil, usageError(stderr, "%v", err)
+	}
+	if err := set.CheckCreated(now); err != nil {
 		return nil, usageError(stderr, "%v", err)
 	}
 	waivers.Apply(set, r, now)

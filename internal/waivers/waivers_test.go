@@ -3,6 +3,7 @@ package waivers
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func validEntry(extra string) string {
@@ -238,6 +239,65 @@ waivers:
 			want: `waivers w.yaml: entry 0: field "check" must be a string`,
 		},
 		{
+			name: "blank reason",
+			data: `version: 1
+waivers:
+  - check: KS-WL-001
+    reason: "              "
+    owner: ops
+    created: 2026-11-01
+    expires: 2026-12-01
+`,
+			want: "waivers w.yaml: entry 0: reason must be at least 10 characters",
+		},
+		{
+			name: "blank owner",
+			data: `version: 1
+waivers:
+  - check: KS-WL-001
+    reason: accepted risk, reviewed by the team
+    owner: "   "
+    created: 2026-11-01
+    expires: 2026-12-01
+`,
+			want: "waivers w.yaml: entry 0: owner is required",
+		},
+		{
+			name: "expires before created",
+			data: `version: 1
+waivers:
+  - check: KS-WL-001
+    reason: accepted risk, reviewed by the team
+    owner: ops
+    created: 2026-11-01
+    expires: 2026-10-31
+`,
+			want: "waivers w.yaml: entry 0: expires 2026-10-31 is before created 2026-11-01",
+		},
+		{
+			name: "unknown check id",
+			data: `version: 1
+waivers:
+  - check: KS-WL-999
+    reason: accepted risk, reviewed by the team
+    owner: ops
+    created: 2026-11-01
+    expires: 2026-12-01
+`,
+			want: `waivers w.yaml: entry 0: unknown check "KS-WL-999"`,
+		},
+		{
+			name: "display id of another profile",
+			data: `version: 1
+waivers:
+  - check: NIS2-K8S-001
+    reason: accepted risk, reviewed by the team
+    owner: ops
+    created: 2026-11-01
+    expires: 2026-12-01
+`,
+		},
+		{
 			name: "second entry",
 			data: `version: 1
 waivers:
@@ -269,6 +329,31 @@ waivers:
 			}
 			if !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error %q, want it to hold %q", err.Error(), tc.want)
+			}
+		})
+	}
+}
+
+func TestCheckCreated(t *testing.T) {
+	now := time.Date(2026, 11, 30, 23, 30, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		created string
+		want    string
+	}{
+		{created: "2026-11-30"},
+		{created: "2026-12-01"},
+		{created: "2026-12-02", want: "waivers w.yaml: entry 0: created 2026-12-02 is in the future"},
+		{created: "2035-01-01", want: "waivers w.yaml: entry 0: created 2035-01-01 is in the future"},
+	} {
+		t.Run(tc.created, func(t *testing.T) {
+			set := &Set{Path: "w.yaml", Waivers: []Waiver{{Created: tc.created}}}
+			err := set.CheckCreated(now)
+			got := ""
+			if err != nil {
+				got = err.Error()
+			}
+			if got != tc.want {
+				t.Fatalf("error %q, want %q", got, tc.want)
 			}
 		})
 	}

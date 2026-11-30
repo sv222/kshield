@@ -7,10 +7,14 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"strings"
 	"time"
 	"unicode/utf8"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/sv222/kshield/internal/check"
+	"github.com/sv222/kshield/internal/profile"
 )
 
 const (
@@ -146,11 +150,13 @@ func parseEntry(m map[string]any) (Waiver, error) {
 	}
 	if w.Check == "" {
 		errs = append(errs, errors.New("check is required"))
+	} else if !knownCheck(w.Check) {
+		errs = append(errs, fmt.Errorf("unknown check %q", w.Check))
 	}
-	if utf8.RuneCountInString(w.Reason) < reasonMinRunes {
+	if utf8.RuneCountInString(strings.TrimSpace(w.Reason)) < reasonMinRunes {
 		errs = append(errs, fmt.Errorf("reason must be at least %d characters", reasonMinRunes))
 	}
-	if w.Owner == "" {
+	if strings.TrimSpace(w.Owner) == "" {
 		errs = append(errs, errors.New("owner is required"))
 	}
 	created, createdErr := parseDate("created", w.Created)
@@ -160,6 +166,9 @@ func parseEntry(m map[string]any) (Waiver, error) {
 	expires, expiresErr := parseDate("expires", w.Expires)
 	if expiresErr != nil {
 		errs = append(errs, expiresErr)
+	}
+	if createdErr == nil && expiresErr == nil && expires.Before(created) {
+		errs = append(errs, fmt.Errorf("expires %s is before created %s", w.Expires, w.Created))
 	}
 	if createdErr == nil && expiresErr == nil && expires.After(created.AddDate(0, 0, maxValidityDays)) {
 		errs = append(errs, fmt.Errorf("expires %s is more than %d days after created %s", w.Expires, maxValidityDays, w.Created))
@@ -176,4 +185,34 @@ func parseDate(field, value string) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("%s %q is not a %s date", field, value, DateLayout)
 	}
 	return t, nil
+}
+
+func knownCheck(id string) bool {
+	if _, ok := check.ByID(id); ok {
+		return true
+	}
+	for _, name := range profile.IDs() {
+		p, err := profile.Load(name)
+		if err != nil {
+			continue
+		}
+		for _, e := range p.Checks {
+			if e.Display == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *Set) CheckCreated(now time.Time) error {
+	latest := DateUTC(now).AddDate(0, 0, 1)
+	var errs []error
+	for i, w := range s.Waivers {
+		created, err := time.Parse(DateLayout, w.Created)
+		if err == nil && created.After(latest) {
+			errs = append(errs, fmt.Errorf("waivers %s: entry %d: created %s is in the future", s.Path, i, w.Created))
+		}
+	}
+	return errors.Join(errs...)
 }

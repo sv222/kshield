@@ -17,7 +17,7 @@ waivers:
     owner: ops
     created: 2026-11-01
     expires: 2026-12-01
-  - check: KS-WL-999
+  - check: KS-PRE-001
     kind: Pod
     reason: this waiver never matches anything in the report
     owner: ops
@@ -52,7 +52,7 @@ func TestScanManifestWaiversFlag(t *testing.T) {
 		t.Errorf("waivers info %+v", r.Waivers)
 	}
 	if len(r.Waivers.Unused) != 1 {
-		t.Errorf("unused %v, want the KS-WL-999 entry", r.Waivers.Unused)
+		t.Errorf("unused %v, want the KS-PRE-001 entry", r.Waivers.Unused)
 	}
 	if r.Summary.Waived == 0 {
 		t.Errorf("summary %+v", r.Summary)
@@ -82,7 +82,7 @@ func TestScanManifestWaiversFlag(t *testing.T) {
 	if code != ExitOK {
 		t.Fatalf("text scan exit %d", code)
 	}
-	for _, want := range []string{"[WAIVED]", "(waived by ops until 2026-12-01)", "Unused waivers: entry 1 KS-WL-999", " WAIVED\n"} {
+	for _, want := range []string{"[WAIVED]", "(waived by ops until 2026-12-01)", "Unused waivers: entry 1 KS-PRE-001", " WAIVED\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("text output misses %q", want)
 		}
@@ -220,7 +220,7 @@ func TestWaiversCheckCommand(t *testing.T) {
 	if code != ExitOK || errs != "" {
 		t.Fatalf("exit %d stderr %q", code, errs)
 	}
-	for _, want := range []string{"2 entries", "entry 0: check KS-WL-001", "broad", "owner=ops", "0 days left", "entry 1: check KS-WL-999"} {
+	for _, want := range []string{"2 entries", "entry 0: check KS-WL-001", "broad", "owner=ops", "0 days left", "entry 1: check KS-PRE-001"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output misses %q:\n%s", want, out)
 		}
@@ -248,5 +248,26 @@ waivers:
 	}
 	if code, _, _ := run(t, "", "waivers", "frobnicate"); code != ExitUsage {
 		t.Fatalf("unknown subcommand: code %d", code)
+	}
+}
+
+func TestFutureCreatedWaiverIsInputError(t *testing.T) {
+	t.Setenv("KSHIELD_NOW", "2026-11-30")
+	path := writeManifest(t, "vllm.yaml", rootVLLMDeployment)
+	wf := writeManifest(t, "future.yaml", `version: 1
+waivers:
+  - check: KS-WL-001
+    reason: accepted risk, reviewed by the team
+    owner: ops
+    created: 2035-01-01
+    expires: 2035-12-31
+`)
+	for _, args := range [][]string{
+		{"waivers", "check", wf},
+		{"scan", "manifest", "-f", path, "--waivers", wf},
+	} {
+		if code, _, errs := run(t, "", args...); code != ExitUsage || !strings.Contains(errs, "is in the future") {
+			t.Errorf("%v: code %d stderr %q", args, code, errs)
+		}
 	}
 }
