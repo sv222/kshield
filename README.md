@@ -139,7 +139,7 @@ kshield scan manifest -f app.yaml --format text|json|html|pdf|sarif [--out <path
 - `json` is the stable report contract (`kshield.report/v1`).
 - `html` is one self-contained page with no scripts and no network requests.
 - `pdf` for people who want a document (needs `--out`).
-- `sarif` is SARIF 2.1.0 for GitHub code scanning and other SARIF tools. A waived result carries `suppressions` (kind `external`, status `accepted`, the waiver reason as justification) and keeps its level. With `--baseline`, each result carries `baselineState` (`new`, `unchanged` or `absent`).
+- `sarif` is SARIF 2.1.0 for GitHub code scanning and other SARIF tools. A waived result carries `suppressions` (kind `external`, status `accepted`, the waiver reason as justification) and keeps its level. With `--baseline`, each result carries `baselineState` (`new` or `unchanged`). GitHub does not list `suppressions` or `baselineState` among the SARIF properties that code scanning supports, so expect waived findings to show there as open alerts.
 - `--deterministic` gives byte-identical output for the same input.
 - The text, HTML and PDF reports show waived findings with the waiver owner and the expiry date, and a `Waivers` section lists every entry with its status (applied, expired, unused, broad).
 
@@ -237,9 +237,9 @@ waivers:
 ```
 
 - `check` takes the check id (`KS-WL-001`) or the display id of the profile (`DORA-CH2-001`, `NIS2-K8S-001`). `namespace`, `kind`, `name` and `container` narrow the waiver; `*` and shell globs are allowed. Without `namespace`, `kind` and `name` the waiver covers every object of that check, and the report flags it as broad.
-- `reason` needs at least 10 characters, `owner` is required, `expires` is a `YYYY-MM-DD` date at most 365 days after `created`. An unknown field, a missing field, a bad date or an expiry over 365 days is an input error (exit 2).
+- `reason` needs at least 10 characters, `owner` is required, `expires` is a `YYYY-MM-DD` date from `created` to 365 days after it, and `created` is at most one day after today (UTC). An unknown field or check id, a missing or blank field, a bad date, a `created` date in the future or an expiry outside that range is an input error (exit 2).
 - Only FAIL and WARN findings can be waived. PASS, INFO and UNKNOWN findings are never waived; UNKNOWN stays visible because it means the scan is incomplete.
-- An expired waiver does not apply and the report lists it under expired waivers. A waiver that matches nothing is listed under unused waivers. Neither changes the exit code. `--strict-waivers` turns both into exit 2.
+- An expired waiver does not apply and the report lists it under expired waivers. A later entry that is still valid applies instead. When several valid entries match, the first one applies. A waiver that matches nothing is listed under unused waivers. Neither changes the exit code. `--strict-waivers` turns both into exit 2.
 - Without `--waivers`, scan reads `.kshield-waivers.yaml` from the current directory when it exists and prints one line about it. `--no-waivers` turns that off. A sample is in `examples/waivers/`.
 - `kshield waivers check <file>` validates a file and prints each entry with the days left before expiry. Exit 0 when valid, 2 when not. Use it as a pre-commit hook.
 - The JSON report gives each waived finding a `waiver` block (entry index, reason, owner, expiry, ticket, `original_status`) and a top level `waivers` block (file, sha256, applied, expired, unused, broad).
@@ -251,33 +251,34 @@ A baseline marks each finding as new or unchanged against an earlier `scan.json`
 kshield scan manifest -f k8s/ --baseline scan.json --fail-on-new
 ```
 
-- Each finding gets `baseline: new` or `unchanged`. Findings of the baseline that are gone are listed as `absent` (fixed since the baseline). SARIF carries the same states in `baselineState`.
+- Each finding gets `baseline: new` or `unchanged`. Findings of the baseline that are gone are listed as `absent` (fixed since the baseline). SARIF results carry `new` or `unchanged` in `baselineState`. Absent findings stay out of SARIF: they have no file location, and a fixed finding must not appear as a result.
 - A baseline from another profile or with an incompatible `scan.json` schema version is an input error (exit 2). `--fail-on-new` needs `--baseline`, otherwise exit 2.
 - Waived findings never count for `--fail-on-new`.
 
-Keep the last scan of the main branch as an artifact and scan pull requests against it:
+To fail a pull request only on what it adds, scan the base branch and the pull request in the same job. The baseline is a `scan.json`, so write it with `--format json`:
 
 ```yaml
+name: kshield-new-findings
+on: [pull_request]
+permissions:
+  contents: read
 jobs:
   scan:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - run: go install github.com/sv222/kshield/cmd/kshield@v0.4.0
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: kshield-baseline
-          path: .
-        continue-on-error: true
-      - run: kshield scan manifest -f k8s/ --baseline baseline-scan.json --fail-on-new --format sarif --out kshield.sarif
-      - run: cp kshield.sarif baseline-scan.json
-      - uses: actions/upload-artifact@v4
+          fetch-depth: 0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          name: kshield-baseline
-          path: baseline-scan.json
+          go-version: "1.27.4"
+      - run: go install github.com/sv222/kshield/cmd/kshield@latest
+      - run: git worktree add "$RUNNER_TEMP/base" "origin/$GITHUB_BASE_REF"
+      - run: kshield scan manifest -f "$RUNNER_TEMP/base/k8s/" --format json --out "$RUNNER_TEMP/baseline.json" --fail-on never
+      - run: kshield scan manifest -f k8s/ --baseline "$RUNNER_TEMP/baseline.json" --fail-on-new
 ```
 
-The first run on a branch has no baseline artifact, `continue-on-error` keeps the download from failing the job, and the scan then reports every finding as new. Each run updates the artifact, so the next run only sees what is new since it. Pin the actions to the versions your security rules require.
+Baselines are not in v0.4.0, so this example needs the next release; pin that version once it is out. Both scans must use the same `--profile`. The base branch needs the `k8s/` directory too.
 
 ### Exit codes
 
