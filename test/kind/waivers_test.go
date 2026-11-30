@@ -23,11 +23,14 @@ func TestKindToxicWaivers(t *testing.T) {
 	if r.Waivers.Applied == 0 {
 		t.Fatalf("no waiver applied: %+v", r.Waivers)
 	}
-	if len(r.Waivers.Unused) != 0 || len(r.Waivers.Expired) != 0 {
-		t.Errorf("unused %v expired %v, want none: every entry matches a finding of the toxic namespace", r.Waivers.Unused, r.Waivers.Expired)
+	if len(r.Waivers.Unused) != 1 || r.Waivers.Unused[0] != 2 || r.Waivers.Entries[r.Waivers.Unused[0]].Check != "KS-WL-012" {
+		t.Errorf("unused %v, want only the KS-WL-012 entry (not applicable in a cluster scan)", r.Waivers.Unused)
 	}
-	if r.Waivers.Applied != 3 {
-		t.Errorf("applied %d, want 3", r.Waivers.Applied)
+	if len(r.Waivers.Expired) != 0 {
+		t.Errorf("expired %v, want none", r.Waivers.Expired)
+	}
+	if r.Waivers.Applied != 2 {
+		t.Errorf("applied %d, want 2", r.Waivers.Applied)
 	}
 	qdrantWaived, shmWaived := false, false
 	for _, c := range r.Checks {

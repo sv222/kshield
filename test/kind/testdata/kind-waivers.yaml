@@ -15,8 +15,8 @@ waivers:
     owner: platform-team
     created: 2026-11-01
     expires: 2027-06-01
-  - check: KS-AI-009
-    reason: the qdrant api key is rotated out of band
+  - check: KS-WL-012
+    reason: digest pinning is handled in the manifest pipeline
     owner: platform-team
     created: 2026-11-01
     expires: 2027-06-01
