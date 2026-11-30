@@ -271,3 +271,34 @@ waivers:
 		}
 	}
 }
+
+func TestSARIFOmitsAbsentFindings(t *testing.T) {
+	root := writeManifest(t, "root.yaml", rootVLLMDeployment)
+	clean := writeManifest(t, "clean.yaml", cleanVLLM)
+	baseline := filepath.Join(t.TempDir(), "baseline.json")
+	if code, _, errs := run(t, "", "scan", "manifest", "-f", root, "--deterministic", "--format", "json", "--out", baseline); code != ExitFindings {
+		t.Fatalf("baseline scan: exit %d stderr %q", code, errs)
+	}
+	_, out, errs := run(t, "", "scan", "manifest", "-f", clean, "--deterministic", "--format", "sarif", "--baseline", baseline)
+	var log struct {
+		Runs []struct {
+			Results []struct {
+				BaselineState string `json:"baselineState"`
+				Locations     []struct {
+					PhysicalLocation *struct{} `json:"physicalLocation"`
+				} `json:"locations"`
+			} `json:"results"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal([]byte(out), &log); err != nil {
+		t.Fatalf("sarif: %v; stderr %q", err, errs)
+	}
+	for i, res := range log.Runs[0].Results {
+		if res.BaselineState == "absent" {
+			t.Errorf("result %d is absent: a fixed finding must not be uploaded as a result", i)
+		}
+		if len(res.Locations) == 0 || res.Locations[0].PhysicalLocation == nil {
+			t.Errorf("result %d has no physicalLocation", i)
+		}
+	}
+}

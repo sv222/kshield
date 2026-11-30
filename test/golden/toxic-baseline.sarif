@@ -2740,27 +2740,6 @@
             "kshield/v1": "dd2ab3405bef7a84c1ce5a92e334a3336f746ac069f075bbb5f65ed29c77b9ef"
           },
           "baselineState": "unchanged"
-        },
-        {
-          "ruleId": "KS-WL-001",
-          "ruleIndex": 0,
-          "level": "none",
-          "message": {
-            "text": "container may run as root: runAsNonRoot is not true and runAsUser is not set (Deployment/ai-inference/qdrant) (fixed since the baseline)"
-          },
-          "locations": [
-            {
-              "logicalLocations": [
-                {
-                  "fullyQualifiedName": "Deployment/ai-inference/qdrant"
-                }
-              ]
-            }
-          ],
-          "partialFingerprints": {
-            "kshield/v1": "ac3695c33121d1a1535abb8c65599bc9b97f56e98e132ff73f7f09456b5a9e5d"
-          },
-          "baselineState": "absent"
         }
       ]
     }

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/url"
-	"slices"
 	"strings"
 )
 
@@ -146,15 +145,6 @@ func WriteSARIF(w io.Writer, r *Report) error {
 			run.Results = append(run.Results, res)
 		}
 	}
-	if r.Baseline != nil {
-		for _, a := range r.Baseline.Absent {
-			idx := slices.IndexFunc(r.Checks, func(c CheckResult) bool { return c.ID == a.Check })
-			if idx < 0 {
-				continue
-			}
-			run.Results = append(run.Results, sarifAbsent(idx, a))
-		}
-	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
@@ -192,19 +182,6 @@ func Fingerprint(checkID string, f Finding) string {
 	joined := strings.Join([]string{checkID, f.Object.String(), f.Group, f.Container, f.Path, stableMessage(f.Message)}, "|")
 	sum := sha256.Sum256([]byte(joined))
 	return hex.EncodeToString(sum[:])
-}
-
-func sarifAbsent(index int, a AbsentFinding) sarifResult {
-	obj := a.Object.String()
-	return sarifResult{
-		RuleID:              a.Check,
-		RuleIndex:           index,
-		Level:               "none",
-		Message:             sarifText{Text: a.Message + " (" + obj + ") (fixed since the baseline)"},
-		Locations:           []sarifLocation{{LogicalLocations: []sarifLogical{{FullyQualifiedName: obj}}}},
-		PartialFingerprints: map[string]string{sarifFingerprint: Fingerprint(a.Check, Finding{Object: a.Object, Group: a.Group, Container: a.Container, Path: a.Path, Message: a.Message})},
-		BaselineState:       BaselineAbsent,
-	}
 }
 
 func stableMessage(msg string) string {
