@@ -29,9 +29,13 @@ func (w Waiver) matchesCheck(checkID, displayID string) bool {
 }
 
 func Match(set *Set, checkID, displayID string, t Target) (int, bool) {
+	return matchSkipping(set, nil, checkID, displayID, t)
+}
+
+func matchSkipping(set *Set, skip []bool, checkID, displayID string, t Target) (int, bool) {
 	for i := range set.Waivers {
 		w := &set.Waivers[i]
-		if w.matchesCheck(checkID, displayID) && w.matches(t) {
+		if (skip == nil || !skip[i]) && w.matchesCheck(checkID, displayID) && w.matches(t) {
 			return i, true
 		}
 	}

@@ -292,3 +292,37 @@ func TestDaysLeft(t *testing.T) {
 		t.Fatal("DaysLeft succeeded with a bad date")
 	}
 }
+
+const renewedEntry = `  - check: KS-WL-001
+    namespace: ai-inference
+    kind: Deployment
+    name: vllm
+    reason: renewed acceptance after the last review
+    owner: platform-team
+    created: 2026-11-01
+    expires: 2026-12-01
+`
+
+func TestApplyRenewedWaiverWinsOverExpiredOne(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		data        string
+		wantIndex   int
+		wantExpired []int
+	}{
+		{name: "expired entry listed first", data: applyData(expiredEntry, renewedEntry), wantIndex: 1, wantExpired: []int{0}},
+		{name: "renewed entry listed first", data: applyData(renewedEntry, expiredEntry), wantIndex: 0, wantExpired: []int{1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := testReport()
+			out := Apply(testSet(t, tc.data), r, time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC))
+			f := r.Checks[0].Findings[0]
+			if f.Waiver == nil || f.Waiver.Index != tc.wantIndex {
+				t.Fatalf("finding %+v, want waived by entry %d", f, tc.wantIndex)
+			}
+			if out.Applied != 1 || !slices.Equal(out.Expired, tc.wantExpired) || len(out.Unused) != 0 {
+				t.Errorf("applied %d expired %v unused %v", out.Applied, out.Expired, out.Unused)
+			}
+		})
+	}
+}

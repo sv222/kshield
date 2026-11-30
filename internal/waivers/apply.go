@@ -58,7 +58,7 @@ func Apply(set *Set, r *report.Report, now time.Time) Outcome {
 			if f.Verdict != report.VerdictFail && f.Verdict != report.VerdictWarn {
 				continue
 			}
-			idx, ok := Match(set, c.ID, c.Display, Target{
+			idx, ok := matchSkipping(set, expired, c.ID, c.Display, Target{
 				Namespace: f.Object.Namespace,
 				Kind:      f.Object.Kind,
 				Name:      f.Object.Name,
@@ -68,9 +68,6 @@ func Apply(set *Set, r *report.Report, now time.Time) Outcome {
 				continue
 			}
 			matched[idx] = true
-			if expired[idx] {
-				continue
-			}
 			w := set.Waivers[idx]
 			original := f.Verdict
 			f.Verdict = report.VerdictWaived
