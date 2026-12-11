@@ -35,6 +35,7 @@ func decodeScanReport(t *testing.T, out string) *report.Report {
 }
 
 func TestScanManifestWaiversFlag(t *testing.T) {
+	t.Setenv("KSHIELD_NOW", "2026-11-15")
 	path := writeManifest(t, "vllm.yaml", rootVLLMDeployment)
 	wf := writeManifest(t, "w.yaml", waiverYAML)
 	code, out, errs := run(t, "", "scan", "manifest", "-f", path, "--deterministic", "--format", "json", "--waivers", wf)
@@ -90,6 +91,7 @@ func TestScanManifestWaiversFlag(t *testing.T) {
 }
 
 func TestScanWaiversAutoDiscovery(t *testing.T) {
+	t.Setenv("KSHIELD_NOW", "2026-11-15")
 	dir := t.TempDir()
 	t.Chdir(dir)
 	if err := os.WriteFile(filepath.Join(dir, ".kshield-waivers.yaml"), []byte(waiverYAML), 0o644); err != nil {
@@ -147,6 +149,7 @@ waivers:
 }
 
 func TestScanStrictWaivers(t *testing.T) {
+	t.Setenv("KSHIELD_NOW", "2026-11-15")
 	path := writeManifest(t, "vllm.yaml", rootVLLMDeployment)
 	wf := writeManifest(t, "w.yaml", waiverYAML)
 	if code, _, errs := run(t, "", "scan", "manifest", "-f", path, "--waivers", wf, "--strict-waivers", "--fail-on", "never"); code != ExitUsage || !strings.Contains(errs, "--strict-waivers") {
