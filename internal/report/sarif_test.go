@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -252,6 +253,36 @@ func TestSARIFStdin(t *testing.T) {
 	}
 	if loc.PhysicalLocation.Region == nil || loc.PhysicalLocation.Region.StartLine != 3 {
 		t.Fatalf("region = %+v", loc.PhysicalLocation.Region)
+	}
+}
+
+func TestSARIFAbsolutePathUnderCwdIsRelative(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	for _, tc := range []struct {
+		name string
+		file string
+		want string
+	}{
+		{"inside", filepath.ToSlash(filepath.Join(dir, "k8s", "a b.yaml")), "k8s/a%20b.yaml"},
+		{"cwd itself", filepath.ToSlash(filepath.Join(dir, "x.yaml")), "x.yaml"},
+		{"outside", filepath.ToSlash(filepath.Join(filepath.Dir(dir), "other", "x.yaml")), ""},
+		{"relative", "k8s/x.yaml", "k8s/x.yaml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := sampleReport()
+			r.Checks[0].Findings[0].Source = &Source{File: tc.file, Line: 2}
+			uri := decodeSARIF(t, renderSARIF(t, r)).Runs[0].Results[0].Locations[0].PhysicalLocation.ArtifactLocation.URI
+			if tc.want == "" {
+				if !strings.HasSuffix(uri, "other/x.yaml") {
+					t.Errorf("uri = %q, want the absolute path kept", uri)
+				}
+				return
+			}
+			if uri != tc.want {
+				t.Errorf("uri = %q, want %q", uri, tc.want)
+			}
+		})
 	}
 }
 
