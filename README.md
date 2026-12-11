@@ -61,7 +61,7 @@ kshield scan manifest -f test/corpus/baseline/toxic/input.yaml
 ```
 
 ```text
-kshield dev | profile dora v1 | manifest scan | 5 objects, 5 AI workloads
+kshield 0.5.1 | profile dora v1 | manifest scan | 5 objects, 5 AI workloads
 
 [FAIL] DORA-CH2-001 KS-WL-001 Container may run as root (no runAsNonRoot: true, or UID 0)
        FAIL Deployment/ai-inference/qdrant container=qdrant: container may run as root: runAsNonRoot is not true and runAsUser is not set
@@ -144,7 +144,7 @@ The hardened Ollama and vLLM examples and what the engines need to run as non-ro
 ### Report formats
 
 ```bash
-kshield scan manifest -f app.yaml --format text|json|html|pdf|sarif [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--waivers <file>] [--baseline <scan.json>]
+kshield scan manifest -f app.yaml --format text|json|html|pdf|sarif [--out <path>] [--fail-on fail|warn|never] [--skip-checks <id,...>] [--deterministic] [--waivers <file>] [--baseline <scan.json>]
 ```
 
 - `text` (default) for the terminal.
@@ -152,8 +152,15 @@ kshield scan manifest -f app.yaml --format text|json|html|pdf|sarif [--out <path
 - `html` is one self-contained page with no scripts and no network requests.
 - `pdf` for people who want a document (needs `--out`).
 - `sarif` is SARIF 2.1.0 for GitHub code scanning and other SARIF tools. A waived result carries `suppressions` (kind `external`, status `accepted`, the waiver reason as justification) and keeps its level. With `--baseline`, each result carries `baselineState` (`new` or `unchanged`). GitHub does not list `suppressions` or `baselineState` among the SARIF properties that code scanning supports, so expect waived findings to show there as open alerts.
+- SARIF locations are paths relative to the current directory when the file is inside it, so run the scan from the repository root and GitHub can map them. A path outside the current directory stays absolute, input from stdin has the location `stdin`, and a cluster scan has no file: its results point to `cluster/<kind>/<namespace>/<name>`. `region.startLine` is the first line of the YAML document, not of the field. UNKNOWN findings give no SARIF result; read them in the JSON or text report.
 - `--deterministic` gives byte-identical output for the same input.
 - The text, HTML and PDF reports show waived findings with the waiver owner and the expiry date, and a `Waivers` section lists every entry with its status (applied, expired, unused, broad).
+
+### Skip a check
+
+`--skip-checks KS-RT-001,KS-RT-002` (on `scan manifest` and `scan cluster`, repeatable) leaves the listed checks out. They show as `N/A` in every report, the JSON report marks them `"skipped": true` and lists them in `scan.skippedChecks`, and the text report prints one `note:` line with their IDs. `remediate` keeps the same list from `scan.json`. An unknown ID is an input error (exit 2).
+
+Use it for what you cover outside the scanned manifests. KS-RT-001 to KS-RT-003 (Tetragon shell and egress guards, Kyverno admission guard) and KS-NET-001 accept only objects that carry the label `kshield.io/guard`, which is what `kshield remediate` writes. If another policy engine or another repository enforces the same rules, a manifest scan reports FAIL for these checks, and the README CI example with `--fail-on fail` would never pass. Skip them and keep the evidence for the other control in your own records. A waiver is the other way, but it expires after at most 365 days.
 
 ### Cluster scan
 
@@ -162,7 +169,7 @@ kshield scan cluster [--kubeconfig <file>] [--context <name>] [-n <ns> ...] [--n
 ```
 
 - Read-only: only `get`, `list` and discovery requests. Secret values are never printed or written.
-- RBAC: `deploy/rbac/kshield-scan.yaml` (read-only ClusterRole) and, for `--node-probe`, `deploy/rbac/kshield-node-probe.yaml`.
+- RBAC: `deploy/rbac/kshield-scan.yaml` (ClusterRole with `get` and `list` only) and, for `--node-probe`, `deploy/rbac/kshield-node-probe.yaml`. The role also grants `get` on `secrets` in every namespace, so the account that holds it can read any Secret by name. kshield asks only for the Secrets that a scanned workload references through `envFrom` or a secret volume, and it reads their key names and the keys of mounted config files to see whether an API key is set; values are never printed or written. If you do not want that grant, bind `deploy/rbac/kshield-scan-no-secrets.yaml` instead: the checks that need those Secrets (the API key checks of vLLM and Qdrant) then give WARN, not PASS, for workloads that take the key from a Secret.
 - Istio, Kong, Gateway API and Envoy Gateway objects are read only when their CRDs exist. If the CRDs exist and the role cannot read them, KS-AI-004, KS-AI-007 and KS-AI-013 get UNKNOWN. Update the role from `deploy/rbac/kshield-scan.yaml` when you upgrade.
 - `--node-probe` starts one short-lived pod per Linux node (default namespace `kube-system`) to read the LSM list and kernel config. The pods are deleted at the end, also after Ctrl-C.
 - A resource that kshield cannot read is never reported as missing. The checks that need it get UNKNOWN and the scan exits 3.
@@ -186,7 +193,7 @@ signature: valid
 evidence: OK
 ```
 
-The pack holds all five reports, `manifest.json` (sha256 and size of each file) and `manifest.sig` (Ed25519). `verify` exits 1 when a file is missing, changed or extra, or the signature fails.
+The pack holds all five reports, `manifest.json` (sha256 and size of each file) and `manifest.sig` (Ed25519). `verify` exits 1 when a file is missing, changed or extra, or the signature fails. Without `--pub-key`, `verify` cannot check a signed pack: it prints `evidence: NOT VERIFIED` and exits 1, because anyone can rebuild a pack whose hashes match its own manifest. `--hashes-only` checks the file hashes alone and prints `evidence: OK (hashes only, signature not checked)`.
 
 ### Remediation
 
@@ -252,7 +259,7 @@ waivers:
 - `reason` needs at least 10 characters, `owner` is required, `expires` is a `YYYY-MM-DD` date from `created` to 365 days after it, and `created` is at most one day after today (UTC). An unknown field or check id, a missing or blank field, a bad date, a `created` date in the future or an expiry outside that range is an input error (exit 2).
 - Only FAIL and WARN findings can be waived. PASS, INFO and UNKNOWN findings are never waived; UNKNOWN stays visible because it means the scan is incomplete.
 - An expired waiver does not apply and the report lists it under expired waivers. A later entry that is still valid applies instead. When several valid entries match, the first one applies. A waiver that matches nothing is listed under unused waivers. Neither changes the exit code. `--strict-waivers` turns both into exit 2.
-- Without `--waivers`, scan reads `.kshield-waivers.yaml` from the current directory when it exists and prints one line about it. `--no-waivers` turns that off. A sample is in `examples/waivers/`.
+- Without `--waivers`, scan reads `.kshield-waivers.yaml` from the current directory when it exists and prints one line about it. `--no-waivers` turns that off. In CI, a pull request can add that file and silence findings, so pass `--no-waivers` or an explicit `--waivers` path from a trusted branch. A sample is in `examples/waivers/`.
 - `kshield waivers check <file>` validates a file and prints each entry with the days left before expiry. Exit 0 when valid, 2 when not. Use it as a pre-commit hook.
 - The JSON report gives each waived finding a `waiver` block (entry index, reason, owner, expiry, ticket, `original_status`) and a top level `waivers` block (file, sha256, applied, expired, unused, broad).
 - The evidence bundle copies the waivers file and records its sha256, so the signature covers the accepted risks. `evidence verify` fails when the copy was changed.
@@ -341,7 +348,7 @@ jobs:
           sarif_file: kshield.sarif
 ```
 
-To fail the build on findings, drop `--fail-on never` (or use `--fail-on warn`).
+To fail the build on findings, drop `--fail-on never` (or use `--fail-on warn`). Add `--no-waivers` so that a `.kshield-waivers.yaml` in a pull request cannot silence findings. `-f k8s/` reads every `.yaml`, `.yml` and `.json` file under the directory; files that are not Kubernetes objects (`kustomization.yaml`, `Chart.yaml`, `values*.yaml`, workflow files) are skipped with one line each on stderr, and a file named directly with `-f` must be a valid manifest. A manifest scan reports FAIL for KS-RT-001 to KS-RT-003 and KS-NET-001 unless the input holds kshield's own guard policies; see "Skip a check".
 
 ## How it works
 
@@ -357,7 +364,7 @@ The scanner has no network access other than the Kubernetes API, no telemetry an
 
 - Manifest-tier checks (secrets in env, digest pins, memory limits, engine flags, model sources and API key evidence) need the manifests. A cluster scan does not run them.
 - Cluster-tier checks (pod-to-pod encryption, Tetragon, Cilium and Kyverno health, BPF LSM) need a cluster.
-- KS-PRE-004 cannot pass on Kind nodes, which do not expose `/sys/kernel/security/lsm`.
+- On Kind nodes, which do not expose `/sys/kernel/security/lsm`, `--node-probe` cannot read the LSM list. KS-PRE-004 is then UNKNOWN, the report is marked incomplete and the scan exits 3.
 - The enforce-mode shell guard still kills exec probes and lifecycle hooks that run a shell, and a bare `ray start` pod without the KubeRay `ray.io/cluster` label. The pods of a KubeRay RayCluster (head, worker, driver) are exempt.
 - The overhead of the runtime guards is not measured.
 - The Ollama root-mount move is unit-tested and corpus-verified, but it has not been verified on a cluster running the stock `ollama/ollama` image.
