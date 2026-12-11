@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
@@ -272,6 +273,11 @@ func (b *builder) base() ([]byte, error) {
 }
 
 func Write(dir string, b *Bundle) error {
+	for name := range b.Files {
+		if err := checkBundleName(name); err != nil {
+			return err
+		}
+	}
 	entries, err := os.ReadDir(dir)
 	exists := err == nil
 	switch {
@@ -307,4 +313,11 @@ func Write(dir string, b *Bundle) error {
 		}
 	}
 	return os.Rename(tmp, dir)
+}
+
+func checkBundleName(name string) error {
+	if !fs.ValidPath(name) || name == "." || strings.ContainsAny(name, "\\\x00") {
+		return fmt.Errorf("bundle file name %q is not a safe relative path", name)
+	}
+	return nil
 }

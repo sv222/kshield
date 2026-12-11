@@ -41,6 +41,10 @@ const (
 	noNamespace   = "_"
 	fileSeparator = ","
 
+	maxFileBase         = 180
+	hashHexLen          = 8
+	hashSuffixSeparator = "-"
+
 	probeOnlyCheck = "KS-PRE-004"
 	kindPod        = "Pod"
 
@@ -714,5 +718,34 @@ func patchFileName(ref load.ObjectRef) string {
 	if ns == "" {
 		ns = noNamespace
 	}
-	return Dir6902 + "/" + strings.Join([]string{group, ref.Kind, ns, ref.Name}, "_") + ".yaml"
+	parts := []string{group, ref.Kind, ns, ref.Name}
+	safe := make([]string, len(parts))
+	changed := false
+	for i, p := range parts {
+		safe[i] = safeFilePart(p)
+		changed = changed || safe[i] != p
+	}
+	base := strings.Join(safe, "_")
+	if changed || len(base) > maxFileBase {
+		sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+		base = base[:min(len(base), maxFileBase-len(hashSuffixSeparator)-hashHexLen)] + hashSuffixSeparator + hex.EncodeToString(sum[:])[:hashHexLen]
+	}
+	return Dir6902 + "/" + base + ".yaml"
+}
+
+func safeFilePart(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	out := b.String()
+	for strings.Contains(out, "..") {
+		out = strings.ReplaceAll(out, "..", "._")
+	}
+	return out
 }
