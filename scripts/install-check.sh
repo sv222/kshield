@@ -12,8 +12,8 @@ fail() {
 work=$(mktemp -d)
 trap 'chmod -R u+w "$work" 2>/dev/null || true; rm -rf "$work"' EXIT
 
-git init -q --bare "$work/remote.git"
-git -C "$repo" push -q "$work/remote.git" HEAD:refs/heads/install-check
+git init -q --bare -b main "$work/remote.git"
+git -C "$repo" push -q "$work/remote.git" HEAD:refs/heads/main
 
 export GIT_CONFIG_COUNT=1
 export GIT_CONFIG_KEY_0="url.file://$work/remote.git.insteadOf"
@@ -22,9 +22,9 @@ export GOPRIVATE="$module"
 export GOBIN="$work/bin"
 unset GOFLAGS
 
-echo "== go install $module/cmd/kshield@install-check =="
+echo "== go install $module/cmd/kshield@main =="
 cd "$work"
-go install "$module/cmd/kshield@install-check" || fail "go install failed"
+go install "$module/cmd/kshield@main" || fail "go install failed"
 
 "$GOBIN/kshield" version || fail "installed binary does not run"
 echo "install-check: OK"
