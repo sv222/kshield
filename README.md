@@ -24,10 +24,10 @@ kshield is an open source Go CLI that scans Kubernetes manifests and live cluste
 
 ## Install
 
-With Go 1.26 or newer:
+With Go 1.27 or newer:
 
 ```bash
-go install github.com/sv222/kshield/cmd/kshield@latest
+go install github.com/sv222/kshield/cmd/kshield@v0.5.1
 ```
 
 Binaries for Linux, macOS and Windows (amd64 and arm64) with `checksums.txt` are attached to each [release](https://github.com/sv222/kshield/releases). To build from source:
@@ -38,6 +38,18 @@ git clone https://github.com/sv222/kshield.git
 
 ```bash
 cd kshield && go build -o kshield ./cmd/kshield
+```
+
+### Verify a release
+
+Releases from v0.5.1 on carry a keyless cosign signature of `checksums.txt` (`checksums.txt.sigstore.json`) and an SPDX SBOM for each archive. Earlier releases have checksums only. Download the archive, `checksums.txt` and `checksums.txt.sigstore.json`, then run:
+
+```bash
+cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json --certificate-identity-regexp '^https://github.com/sv222/kshield/\.github/workflows/release\.yml@refs/tags/v' --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+```bash
+sha256sum --ignore-missing -c checksums.txt
 ```
 
 ## Quickstart
@@ -272,7 +284,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.27.4"
-      - run: go install github.com/sv222/kshield/cmd/kshield@v0.5.0
+      - run: go install github.com/sv222/kshield/cmd/kshield@v0.5.1
       - run: git worktree add "$RUNNER_TEMP/base" "origin/$GITHUB_BASE_REF"
       - run: kshield scan manifest -f "$RUNNER_TEMP/base/k8s/" --format json --out "$RUNNER_TEMP/baseline.json" --fail-on never
       - run: kshield scan manifest -f k8s/ --baseline "$RUNNER_TEMP/baseline.json" --fail-on-new
@@ -322,7 +334,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: "1.27.4"
-      - run: go install github.com/sv222/kshield/cmd/kshield@v0.5.0
+      - run: go install github.com/sv222/kshield/cmd/kshield@v0.5.1
       - run: kshield scan manifest -f k8s/ --format sarif --out kshield.sarif --fail-on never
       - uses: github/codeql-action/upload-sarif@1fc58d04a4d4374f921bdac573c3811c240f9c26 # v4.39.2
         with:
