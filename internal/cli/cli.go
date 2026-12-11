@@ -50,7 +50,7 @@ const usage = `usage:
   kshield waivers check <file>
   kshield evidence verify <dir> [--pub-key <file>]
   kshield evidence keygen --out <prefix>
-  kshield version
+  kshield version | --version
 
 --format pdf needs --out.
 --node-probe creates one short-lived pod per Linux node in the probe namespace.
@@ -84,7 +84,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		write(stdout, usage)
 		return ExitOK
-	case "version":
+	case "version", "--version":
 		write(stdout, version.String()+"\n")
 		return ExitOK
 	case "scan":
