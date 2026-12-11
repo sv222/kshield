@@ -903,3 +903,14 @@ func TestRemediateExitCodes(t *testing.T) {
 		t.Fatalf("stdin scan with -f -: code=%d stderr=%q", code, errs)
 	}
 }
+
+func TestVersionFlag(t *testing.T) {
+	var out, errb bytes.Buffer
+	code := Run([]string{"--version"}, nil, &out, &errb)
+	if code != ExitOK {
+		t.Fatalf("code=%d", code)
+	}
+	if !regexp.MustCompile(`^kshield dev \(none\) [a-z0-9]+/[a-z0-9]+\n$`).MatchString(out.String()) {
+		t.Fatalf("out=%q", out.String())
+	}
+}

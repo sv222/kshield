@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.1] - Unreleased
+
+### Fixed
+
+- `go install github.com/sv222/kshield/cmd/kshield@v0.5.1` works again. The module no longer has a `replace` directive, which made `go install` refuse every release since v0.2.0. `k8s.io/kube-openapi` is pinned through `go.mod` by using `sigs.k8s.io/kustomize/api` and `kyaml` v0.21.2.
+- `go install` builds report their module version and commit in `kshield version`.
+- `golang.org/x/net` v0.64.0 and the Go 1.27.5 toolchain fix the vulnerabilities GO-2026-7038, GO-2026-7049, GO-2026-7051 and GO-2026-7052 that `govulncheck` reports.
+
+### Added
+
+- `kshield --version` as an alias of `kshield version`.
+- Release archives get an SPDX SBOM, and `checksums.txt` gets a keyless cosign signature (`checksums.txt.sigstore.json`). The README has a section on how to verify a release.
+- CI checks `go install` from outside the module directory.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added
@@ -93,3 +107,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `kshield remediate` writes a kustomize bundle with workload patches, Cilium, Tetragon and Kyverno policies in audit or enforce mode, and a `MANUAL.md` for the steps that need a human.
 - `kshield checks list`, `kshield checks explain` and `kshield profiles list`.
 - Read-only RBAC manifests in `deploy/rbac/`.
+
+[Unreleased]: https://github.com/sv222/kshield/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/sv222/kshield/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/sv222/kshield/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/sv222/kshield/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/sv222/kshield/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/sv222/kshield/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/sv222/kshield/releases/tag/v0.1.0
