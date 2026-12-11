@@ -13,10 +13,10 @@ import (
 )
 
 const evidenceUsage = `usage:
-  kshield evidence verify <dir> [--pub-key <file>]
+  kshield evidence verify <dir> [--pub-key <file> | --hashes-only]
   kshield evidence keygen --out <prefix>
 
-verify exit codes: 0 verified, 1 verification failed, 2 usage or input error.
+verify exit codes: 0 verified, 1 verification failed or not verified (a signed pack without --pub-key), 2 usage or input error.
 `
 
 func runEvidence(args []string, stdout, stderr io.Writer) int {
@@ -69,6 +69,7 @@ func insideDir(path, dir string) bool {
 func evidenceVerify(args []string, stdout, stderr io.Writer) int {
 	fs := newFlagSet("evidence verify", evidenceUsage, stderr)
 	pubPath := fs.String("pub-key", "", "public key file (PEM)")
+	hashesOnly := fs.Bool("hashes-only", false, "check the file hashes only; do not check the signature")
 	positional, code, ok := parseArgs(fs, args)
 	switch {
 	case !ok:
@@ -77,6 +78,8 @@ func evidenceVerify(args []string, stdout, stderr io.Writer) int {
 		return usageError(stderr, "evidence verify needs a pack dir")
 	case len(positional) > 1:
 		return usageError(stderr, "unexpected argument %q", positional[1])
+	case *hashesOnly && *pubPath != "":
+		return usageError(stderr, "--hashes-only and --pub-key cannot be used together")
 	}
 	var pub ed25519.PublicKey
 	if *pubPath != "" {
@@ -104,10 +107,17 @@ func evidenceVerify(args []string, stdout, stderr io.Writer) int {
 	}
 	b.WriteString("signature: " + res.Signature + "\n")
 	verified := res.OK() && (pub == nil || res.Signature == evidence.SignatureValid)
-	if verified {
-		b.WriteString("evidence: OK\n")
-	} else {
+	switch {
+	case !res.OK() || (pub != nil && !verified):
 		b.WriteString("evidence: FAILED\n")
+		verified = false
+	case *hashesOnly:
+		b.WriteString("evidence: OK (hashes only, signature not checked)\n")
+	case res.Signature == evidence.SignatureNotChecked:
+		b.WriteString("evidence: NOT VERIFIED (signed pack: pass --pub-key to check the signature, or --hashes-only to check the files only)\n")
+		verified = false
+	default:
+		b.WriteString("evidence: OK\n")
 	}
 	write(stdout, b.String())
 	if !verified {

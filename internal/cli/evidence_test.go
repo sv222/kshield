@@ -149,7 +149,9 @@ func TestEvidenceVerifySignatureStates(t *testing.T) {
 		out  string
 	}{
 		{"wrong key", []string{signed, "--pub-key", other + ".pub"}, ExitFindings, "signature: invalid\nevidence: FAILED\n"},
-		{"not checked", []string{signed}, ExitOK, "signature: not-checked\nevidence: OK\n"},
+		{"not checked", []string{signed}, ExitFindings, "signature: not-checked\nevidence: NOT VERIFIED (signed pack: pass --pub-key to check the signature, or --hashes-only to check the files only)\n"},
+		{"hashes only", []string{signed, "--hashes-only"}, ExitOK, "signature: not-checked\nevidence: OK (hashes only, signature not checked)\n"},
+		{"hashes only unsigned", []string{unsigned, "--hashes-only"}, ExitOK, "signature: absent\nevidence: OK (hashes only, signature not checked)\n"},
 		{"unsigned", []string{unsigned}, ExitOK, "signature: absent\nevidence: OK\n"},
 		{"unsigned with key", []string{unsigned, "--pub-key", prefix + ".pub"}, ExitFindings, "signature: absent\nevidence: FAILED\n"},
 	}
@@ -167,6 +169,26 @@ func TestEvidenceVerifySignatureStates(t *testing.T) {
 	code, out := verifyOut(t, signed, "--pub-key", prefix+".pub")
 	if code != ExitFindings || out != "signature: absent\nevidence: FAILED\n" {
 		t.Fatalf("signature deleted: code=%d stdout=%q", code, out)
+	}
+}
+
+func TestEvidenceVerifyHashesOnlyNeedsNoKey(t *testing.T) {
+	prefix := keygen(t)
+	signed := scanPack(t, prefix)
+	code, _, errs := run(t, "", "evidence", "verify", signed, "--hashes-only", "--pub-key", prefix+".pub")
+	if code != ExitUsage || !strings.Contains(errs, "--hashes-only") {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+}
+
+func TestEvidenceVerifyHashesOnlyStillFailsOnTamper(t *testing.T) {
+	signed := scanPack(t, keygen(t))
+	if err := os.WriteFile(filepath.Join(signed, "report.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out := verifyOut(t, signed, "--hashes-only")
+	if code != ExitFindings || !strings.Contains(out, "changed: report.json\n") || !strings.HasSuffix(out, "evidence: FAILED\n") {
+		t.Fatalf("code=%d stdout=%q", code, out)
 	}
 }
 
