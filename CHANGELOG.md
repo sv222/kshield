@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `go install github.com/sv222/kshield/cmd/kshield@v0.5.1` works again. The module no longer has a `replace` directive, which made `go install` refuse every release since v0.2.0. `k8s.io/kube-openapi` is pinned through `go.mod` by using `sigs.k8s.io/kustomize/api` and `kyaml` v0.21.2.
 - `go install` builds report their module version and commit in `kshield version`.
+- `golang.org/x/net` v0.64.0 and the Go 1.27.5 toolchain fix the vulnerabilities GO-2026-7038, GO-2026-7049, GO-2026-7051 and GO-2026-7052 that `govulncheck` reports.
 
 ### Added
 
