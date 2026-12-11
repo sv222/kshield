@@ -955,3 +955,33 @@ func TestScanManifestNamedFileStaysStrict(t *testing.T) {
 		t.Fatalf("code=%d stderr=%q", code, errs)
 	}
 }
+
+func TestScanManifestSkipChecks(t *testing.T) {
+	path := writeManifest(t, "in.yaml", vllmDeployment)
+	code, out, errs := run(t, "", "scan", "manifest", "-f", path, "--format", "json", "--deterministic", "--skip-checks", "KS-RT-001,KS-RT-002", "--skip-checks", "ks-rt-003")
+	if code != ExitFindings && code != ExitOK {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	var r report.Report
+	if err := json.Unmarshal([]byte(out), &r); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := r.Scan.SkippedChecks, []string{"KS-RT-001", "KS-RT-002", "KS-RT-003"}; !slices.Equal(got, want) {
+		t.Errorf("skippedChecks=%v, want %v", got, want)
+	}
+	code, text, _ := run(t, "", "scan", "manifest", "-f", path, "--deterministic", "--skip-checks", "KS-RT-001")
+	if code != ExitFindings && code != ExitOK {
+		t.Fatalf("code=%d", code)
+	}
+	if !strings.Contains(text, "note: skipped checks (--skip-checks): KS-RT-001\n") {
+		t.Errorf("text report lacks the skip note: %q", text)
+	}
+}
+
+func TestScanManifestSkipChecksUnknown(t *testing.T) {
+	path := writeManifest(t, "in.yaml", configMap)
+	code, _, errs := run(t, "", "scan", "manifest", "-f", path, "--skip-checks", "KS-NOPE-001")
+	if code != ExitUsage || !strings.Contains(errs, "KS-NOPE-001") {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+}

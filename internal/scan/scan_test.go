@@ -609,3 +609,54 @@ func TestManifestWorkloadSelector(t *testing.T) {
 		t.Error("an invalid selector must fail")
 	}
 }
+
+func lookupCheck(r *report.Report, id string) (report.CheckResult, bool) {
+	for _, c := range r.Checks {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return report.CheckResult{}, false
+}
+
+func TestManifestSkipChecks(t *testing.T) {
+	path := writeFile(t, t.TempDir(), "in.yaml", vllmDeployment)
+	base, err := Manifest(Options{Inputs: []string{path}, Namespace: "ai", ProfileID: "dora", Deterministic: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := lookupCheck(base, "KS-RT-001")
+	if c.Verdict == report.VerdictNA {
+		t.Fatalf("setup: KS-RT-001 is N/A without a skip: %+v", c)
+	}
+	r, err := Manifest(Options{Inputs: []string{path}, Namespace: "ai", ProfileID: "dora", Deterministic: true, SkipChecks: []string{"ks-rt-001, KS-RT-002", "KS-RT-003"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := r.Scan.SkippedChecks, []string{"KS-RT-001", "KS-RT-002", "KS-RT-003"}; !slices.Equal(got, want) {
+		t.Errorf("SkippedChecks = %v, want %v", got, want)
+	}
+	for _, id := range r.Scan.SkippedChecks {
+		c, ok := lookupCheck(r, id)
+		if !ok || c.Verdict != report.VerdictNA || !c.Skipped || len(c.Findings) != 0 {
+			t.Errorf("%s = %+v, want skipped N/A without findings", id, c)
+		}
+	}
+	if len(r.Checks) != len(base.Checks) {
+		t.Errorf("got %d checks, want %d", len(r.Checks), len(base.Checks))
+	}
+	if r.Summary.Fail >= base.Summary.Fail {
+		t.Errorf("fail %d, base %d: skipping removed nothing", r.Summary.Fail, base.Summary.Fail)
+	}
+	if base.Scan.SkippedChecks != nil {
+		t.Errorf("base SkippedChecks = %v", base.Scan.SkippedChecks)
+	}
+}
+
+func TestManifestSkipChecksUnknown(t *testing.T) {
+	path := writeFile(t, t.TempDir(), "in.yaml", vllmDeployment)
+	_, err := Manifest(Options{Inputs: []string{path}, Namespace: "ai", ProfileID: "dora", SkipChecks: []string{"KS-NOPE-001"}})
+	if err == nil || !strings.Contains(err.Error(), "KS-NOPE-001") {
+		t.Fatalf("err = %v, want an error naming KS-NOPE-001", err)
+	}
+}

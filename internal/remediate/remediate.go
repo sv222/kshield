@@ -272,7 +272,7 @@ func manifestRescan(opt Options, sr *report.Report) (*report.Report, *check.Inpu
 	if ns == "" {
 		ns = sr.Scan.Namespace
 	}
-	return scan.ManifestInput(scan.Options{Inputs: inputs, Namespace: ns, ProfileID: sr.Profile.ID, WorkloadSelector: sr.Scan.WorkloadSelector, Deterministic: true, Stdin: opt.Stdin})
+	return scan.ManifestInput(scan.Options{Inputs: inputs, Namespace: ns, ProfileID: sr.Profile.ID, WorkloadSelector: sr.Scan.WorkloadSelector, Deterministic: true, Stdin: opt.Stdin, SkipChecks: sr.Scan.SkippedChecks})
 }
 
 func clusterRescan(opt Options, sr *report.Report) (*report.Report, *check.Input, error) {

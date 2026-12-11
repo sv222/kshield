@@ -17,7 +17,7 @@ import (
 	"github.com/sv222/kshield/internal/scan"
 )
 
-const clusterUsage = `usage: kshield scan cluster [--kubeconfig <file>] [--context <name>] [-n <ns> ...] [--profile dora] [--workload-selector <selector>] [--node-probe [--probe-namespace kube-system] [--probe-timeout 60s] [--probe-image <ref>]] [--format text|json|html|pdf|sarif] [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--waivers <file>] [--no-waivers] [--strict-waivers] [--baseline <scan.json>] [--fail-on-new] [--evidence <dir> [--sign-key <file>]]
+const clusterUsage = `usage: kshield scan cluster [--kubeconfig <file>] [--context <name>] [-n <ns> ...] [--profile dora] [--workload-selector <selector>] [--skip-checks <id,...>] [--node-probe [--probe-namespace kube-system] [--probe-timeout 60s] [--probe-image <ref>]] [--format text|json|html|pdf|sarif] [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--waivers <file>] [--no-waivers] [--strict-waivers] [--baseline <scan.json>] [--fail-on-new] [--evidence <dir> [--sign-key <file>]]
 --format pdf needs --out.
 --probe-namespace, --probe-timeout and --probe-image need --node-probe.
 --node-probe creates one short-lived pod per Linux node in the probe namespace. A node can take about 3 x timeout + 15 s.
@@ -49,6 +49,8 @@ func scanCluster(args []string, stdout, stderr io.Writer) int {
 	format := fs.String("format", formatText, "report format")
 	workloadSelector := fs.String("workload-selector", "", "label selector for workloads to scan as AI workloads")
 	out := fs.String("out", "", "report file (default stdout)")
+	var skipChecks stringList
+	fs.Var(&skipChecks, "skip-checks", skipChecksHelp)
 	failOn := fs.String("fail-on", failOnFail, "fail, warn or never")
 	deterministic := fs.Bool("deterministic", false, "byte-identical output for the same cluster state")
 	var wf waiverScanFlags
@@ -114,6 +116,7 @@ func scanCluster(args []string, stdout, stderr io.Writer) int {
 		ProfileID:        *profileID,
 		WorkloadSelector: *workloadSelector,
 		Deterministic:    *deterministic,
+		SkipChecks:       skipChecks,
 		Namespaces:       namespaces,
 		NodeProbe:        *nodeProbe,
 		Probe:            cluster.ProbeOptions{Namespace: *probeNamespace, Image: *probeImage, Timeout: *probeTimeout},
@@ -164,7 +167,7 @@ func rescanCluster(sr *report.Report, kubeconfig, kubeContext string, stderr io.
 	}
 	ctx, stop := interruptContext()
 	defer stop()
-	r, objs, err := scan.Cluster(ctx, scan.ClusterOptions{ProfileID: sr.Profile.ID, WorkloadSelector: sr.Scan.WorkloadSelector, Deterministic: true, Namespaces: namespaces, Client: client})
+	r, objs, err := scan.Cluster(ctx, scan.ClusterOptions{ProfileID: sr.Profile.ID, WorkloadSelector: sr.Scan.WorkloadSelector, Deterministic: true, Namespaces: namespaces, Client: client, SkipChecks: sr.Scan.SkippedChecks})
 	if err != nil {
 		return nil, usageError(stderr, "%v", err)
 	}

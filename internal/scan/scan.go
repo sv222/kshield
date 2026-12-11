@@ -3,7 +3,9 @@ package scan
 import (
 	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +33,7 @@ type Options struct {
 	Stdin            io.Reader
 	Now              func() time.Time
 	Notice           io.Writer
+	SkipChecks       []string
 }
 
 func Manifest(opt Options) (*report.Report, error) {
@@ -65,6 +68,10 @@ func manifestInput(opt Options, p *profile.Profile, checks []check.Check) (*repo
 	if err := validate(p, checks); err != nil {
 		return nil, nil, err
 	}
+	skip, err := skipSet(opt.SkipChecks, checks)
+	if err != nil {
+		return nil, nil, err
+	}
 	sel, err := model.ParseSelector(opt.WorkloadSelector)
 	if err != nil {
 		return nil, nil, err
@@ -97,12 +104,17 @@ func manifestInput(opt Options, p *profile.Profile, checks []check.Check) (*repo
 			Objects:          len(objs),
 			AIWorkloads:      countAI(workloads),
 			WorkloadSelector: opt.WorkloadSelector,
+			SkippedChecks:    skip.ids(),
 		},
 		Checks: []report.CheckResult{},
 		Errors: []string{},
 	}
 	sources := firstSources(objs)
 	for _, c := range checks {
+		if skip[c.ID] {
+			r.Checks = append(r.Checks, skippedResult(c, p.Checks[c.ID]))
+			continue
+		}
 		r.Checks = append(r.Checks, evaluate(c, p.Checks[c.ID], in, sources))
 	}
 	r.Summary = summarize(r.Checks)
@@ -186,6 +198,42 @@ func sourceOf(sources map[load.ObjectRef]report.Source, ref load.ObjectRef) *rep
 		return nil
 	}
 	return &s
+}
+
+type skipIDs map[string]bool
+
+func (s skipIDs) ids() []string {
+	if len(s) == 0 {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(s))
+}
+
+func skipSet(ids []string, checks []check.Check) (skipIDs, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	known := make(map[string]bool, len(checks))
+	for _, c := range checks {
+		known[c.ID] = true
+	}
+	out := skipIDs{}
+	for _, raw := range ids {
+		for _, id := range strings.Split(raw, ",") {
+			id = strings.ToUpper(strings.TrimSpace(id))
+			if !known[id] {
+				return nil, fmt.Errorf("--skip-checks: unknown check %q (run: kshield checks list)", id)
+			}
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
+func skippedResult(c check.Check, e profile.Entry) report.CheckResult {
+	r := checkResult(c, e, check.Result{}, nil)
+	r.Skipped = true
+	return r
 }
 
 func evaluate(c check.Check, e profile.Entry, in *check.Input, sources map[load.ObjectRef]report.Source) report.CheckResult {
