@@ -28,8 +28,11 @@ const (
 
 var (
 	visibleDevicesNone = []string{"void", "none"}
-	secretEnvName      = regexp.MustCompile(`(?i)(^|_)(TOKEN|SECRETS?|PASSWORDS?|PASSWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIALS?)(_|$)`)
-	fileEnvName        = regexp.MustCompile(`(?i)_(FILE|PATH)$`)
+	secretEnvName      = regexp.MustCompile(`(?i)(^|_)(TOKENS?|SECRETS?|PASSWORDS?|PASSWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIALS?)(_|$)`)
+	plainEnvName       = regexp.MustCompile(`(?i)_(FILE|PATH|NAMES?|ENABLED|DISABLED|URL|URI|ENDPOINT|HOST|PORT|DIR|TYPE|MODE)$`)
+	flagEnvValue       = regexp.MustCompile(`(?i)^(true|false|yes|no|on|off)$`)
+	tokenEnvName       = regexp.MustCompile(`(?i)(^|_)TOKENS?(_|$)`)
+	countEnvValue      = regexp.MustCompile(`^[0-9]{1,6}(\.[0-9]+)?$`)
 )
 
 func wlReadOnlyRootFS(in *Input) Result {
@@ -97,6 +100,10 @@ func wlAutomountToken(in *Input) Result {
 	})
 }
 
+func plainEnvValue(e corev1.EnvVar) bool {
+	return flagEnvValue.MatchString(e.Value) || (tokenEnvName.MatchString(e.Name) && countEnvValue.MatchString(e.Value))
+}
+
 func wlSecretEnv(in *Input) Result {
 	return forContainers(in, func(w model.Workload, c model.Container) []Finding {
 		var out []Finding
@@ -104,7 +111,7 @@ func wlSecretEnv(in *Input) Result {
 			if e.Value == "" || model.HasK8sReference(e.Value) || e.ValueFrom != nil {
 				continue
 			}
-			if !secretEnvName.MatchString(e.Name) || fileEnvName.MatchString(e.Name) {
+			if !secretEnvName.MatchString(e.Name) || plainEnvName.MatchString(e.Name) || plainEnvValue(e) {
 				continue
 			}
 			msg := fmt.Sprintf("env %s holds a literal value (use valueFrom.secretKeyRef)", e.Name)
