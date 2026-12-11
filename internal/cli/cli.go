@@ -184,6 +184,7 @@ func scanManifest(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		WorkloadSelector: *workloadSelector,
 		Deterministic:    *deterministic,
 		Stdin:            stdin,
+		Notice:           stderr,
 	})
 	if err != nil {
 		return usageError(stderr, "%v", err)

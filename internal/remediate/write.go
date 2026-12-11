@@ -218,6 +218,10 @@ func isSecret(ref load.ObjectRef) bool {
 	return ref.Kind == "Secret" && ref.APIVersion == "v1"
 }
 
+func nameless(o *load.Object) bool {
+	return o != nil && o.U != nil && o.U.GetName() == ""
+}
+
 func owned(o *load.Object) bool {
 	return o != nil && o.U != nil && len(o.U.GetOwnerReferences()) > 0
 }
@@ -258,6 +262,9 @@ func (b *builder) base() ([]byte, error) {
 			continue
 		case isSecret(o.Ref):
 			b.excluded = append(b.excluded, o.Ref)
+			continue
+		case nameless(o):
+			b.unnamed = append(b.unnamed, o.Ref)
 			continue
 		case owned(o):
 			b.generated = append(b.generated, o.Ref)

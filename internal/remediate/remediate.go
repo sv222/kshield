@@ -54,6 +54,7 @@ const (
 
 	reasonNoNamespace = "the object has no namespace; kshield writes namespaced policies only; cover it by hand"
 	reasonConflict    = "the fix could not be rendered together with the other fixes of the object: %v"
+	reasonNameless    = "%s has metadata.generateName and no metadata.name, so kustomize cannot target it; change the manifest by hand"
 	reasonOwnedIn     = "%s has metadata.ownerReferences, so its controller reverts a patch; fix the owner %s instead"
 	reasonOwnedOut    = "%s has metadata.ownerReferences, so its controller reverts a patch; fix the owner %s by hand (it is not in the input)"
 	reasonKeptPolicy  = "an existing %s/%s already has this name; audit mode never changes it; switch it to enforce by hand or run with --mode enforce"
@@ -129,6 +130,7 @@ type builder struct {
 	moved         []movedValue
 	excluded      []load.ObjectRef
 	generated     []load.ObjectRef
+	unnamed       []load.ObjectRef
 	literals      []string
 	includeWaived bool
 	waivedKeys    map[string]bool
@@ -518,6 +520,10 @@ func (b *builder) decide(it *item) {
 	obj := b.objects[f.Object]
 	if b.cluster && isPod(f.Object) && (fixer != nil || it.fix != check.FixPolicy) {
 		it.reason = b.podReason(f.Object)
+		return
+	}
+	if (fixer != nil || it.fix != check.FixPolicy) && nameless(obj) {
+		it.reason = fmt.Sprintf(reasonNameless, obj.Ref)
 		return
 	}
 	if (fixer != nil || it.fix != check.FixPolicy) && owned(obj) {

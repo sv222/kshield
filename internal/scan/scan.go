@@ -30,6 +30,7 @@ type Options struct {
 	WorkloadSelector string
 	Stdin            io.Reader
 	Now              func() time.Time
+	Notice           io.Writer
 }
 
 func Manifest(opt Options) (*report.Report, error) {
@@ -69,10 +70,12 @@ func manifestInput(opt Options, p *profile.Profile, checks []check.Check) (*repo
 		return nil, nil, err
 	}
 	digests := []load.Digest{}
-	objs, err := load.Read(opt.Inputs, load.Options{DefaultNamespace: opt.Namespace, Stdin: opt.Stdin, Digests: &digests})
+	var skipped []load.Skip
+	objs, err := load.Read(opt.Inputs, load.Options{DefaultNamespace: opt.Namespace, Stdin: opt.Stdin, Digests: &digests, Skipped: &skipped})
 	if err != nil {
 		return nil, nil, err
 	}
+	noteSkipped(opt.Notice, skipped)
 	if len(objs) == 0 {
 		return nil, nil, fmt.Errorf("no Kubernetes objects found in %s", strings.Join(slashed(opt.Inputs), ", "))
 	}
@@ -105,6 +108,19 @@ func manifestInput(opt Options, p *profile.Profile, checks []check.Check) (*repo
 	r.Summary = summarize(r.Checks)
 	r.Summary.Incomplete = len(r.Errors) > 0
 	return r, in, nil
+}
+
+func noteSkipped(w io.Writer, skipped []load.Skip) {
+	if w == nil {
+		return
+	}
+	for _, s := range skipped {
+		file := filepath.ToSlash(s.File)
+		if s.Doc > 0 {
+			file = fmt.Sprintf("%s#%d", file, s.Doc)
+		}
+		_, _ = fmt.Fprintf(w, "kshield: skipped %s: %s\n", file, s.Reason)
+	}
 }
 
 func validate(p *profile.Profile, checks []check.Check) error {

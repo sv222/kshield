@@ -151,3 +151,23 @@ func TestWriteRefusesEscapingNames(t *testing.T) {
 		}
 	}
 }
+
+func TestRemediateGenerateNameObject(t *testing.T) {
+	in := strings.Replace(evilDeployment("placeholder"), `name: "placeholder"`, `generateName: vllm-`, 1)
+	p := writeInput(t, in)
+	b, err := Run(Options{ScanJSON: scanJSON(t, "ai-inference", p), Inputs: []string{p}, Namespace: "ai-inference"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range b.Files {
+		if strings.HasPrefix(name, Dir6902+"/") {
+			t.Errorf("patch %s for an object without a name", name)
+		}
+	}
+	buildBundle(t, b)
+	for _, it := range remediation(t, b).Items {
+		if it.Action == ActionPatch {
+			t.Errorf("%s: patch action for an object without a name", it.Check)
+		}
+	}
+}

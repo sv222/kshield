@@ -720,3 +720,88 @@ items:
 		t.Errorf("KongClusterPlugin namespace = %q, want empty", ns)
 	}
 }
+
+func TestDirectorySkipsNonKubernetesFiles(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "vllm.yaml"), "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: vllm\n")
+	writeFile(t, filepath.Join(dir, "kustomization.yaml"), "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n- vllm.yaml\n")
+	writeFile(t, filepath.Join(dir, "Chart.yaml"), "apiVersion: v2\nname: vllm\nversion: 0.1.0\n")
+	writeFile(t, filepath.Join(dir, "values.yaml"), "replicas: 2\nimage:\n  tag: v1\n")
+	writeFile(t, filepath.Join(dir, ".github", "workflows", "ci.yml"), "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n")
+	writeFile(t, filepath.Join(dir, "package.json"), `{"name":"x","version":"1.0.0"}`)
+	writeFile(t, filepath.Join(dir, "list.yaml"), "- a\n- b\n")
+	writeFile(t, filepath.Join(dir, "nometa.yaml"), "apiVersion: v1\nkind: Pod\n")
+	var skipped []Skip
+	objs, err := Read([]string{dir}, Options{Skipped: &skipped})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := refStrings(objs), []string{"Deployment/vllm"}; !slices.Equal(got, want) {
+		t.Errorf("refs = %v, want %v", got, want)
+	}
+	var names []string
+	for _, s := range skipped {
+		names = append(names, filepath.Base(s.File))
+		if s.Reason == "" {
+			t.Errorf("%s: empty reason", s.File)
+		}
+	}
+	slices.Sort(names)
+	want := []string{"Chart.yaml", "ci.yml", "kustomization.yaml", "list.yaml", "nometa.yaml", "package.json", "values.yaml"}
+	if !slices.Equal(names, want) {
+		t.Errorf("skipped = %v, want %v", names, want)
+	}
+}
+
+func TestDirectoryStillFailsOnSyntaxErrors(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "ok.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n")
+	writeFile(t, filepath.Join(dir, "bad.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata: [\n")
+	_, err := Read([]string{dir}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "bad.yaml#0: ") {
+		t.Errorf("err = %v, want a parse error naming bad.yaml", err)
+	}
+}
+
+func TestDirectoryKeepsStrictObjectErrors(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "bad.yaml"), "apiVersion: v1\nkind: Pod\nmetadata:\n  name: a\n  namespace: 7\n")
+	_, err := Read([]string{dir}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "invalid metadata.namespace") {
+		t.Errorf("err = %v, want invalid metadata.namespace", err)
+	}
+}
+
+func TestNamedFileStaysStrict(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.ToSlash(filepath.Join(dir, "kustomization.yaml"))
+	writeFile(t, p, "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: []\n")
+	_, err := Read([]string{p}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "missing metadata.name") {
+		t.Errorf("err = %v, want missing metadata.name", err)
+	}
+}
+
+func TestGenerateName(t *testing.T) {
+	in := "apiVersion: batch/v1\nkind: Job\nmetadata:\n  generateName: train-\n  namespace: ai\n"
+	objs, err := readStdin(t, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := refStrings(objs), []string{"Job/ai/train-"}; !slices.Equal(got, want) {
+		t.Errorf("refs = %v, want %v", got, want)
+	}
+	if objs[0].U.GetName() != "" {
+		t.Errorf("name = %q, want empty", objs[0].U.GetName())
+	}
+}
+
+func TestNameWinsOverGenerateName(t *testing.T) {
+	objs, err := readStdin(t, "apiVersion: batch/v1\nkind: Job\nmetadata:\n  name: fixed\n  generateName: train-\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := refStrings(objs), []string{"Job/fixed"}; !slices.Equal(got, want) {
+		t.Errorf("refs = %v, want %v", got, want)
+	}
+}

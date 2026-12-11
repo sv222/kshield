@@ -21,6 +21,8 @@ import (
 	"k8s.io/apimachinery/pkg/util/yaml"
 )
 
+var errNotObject = errors.New("document is not an object")
+
 const (
 	stdinPath    = "-"
 	peekSize     = 4096
@@ -58,10 +60,18 @@ type Object struct {
 	U      *unstructured.Unstructured
 }
 
+type Skip struct {
+	File   string
+	Doc    int
+	Reason string
+}
+
 type Options struct {
 	DefaultNamespace string
 	Stdin            io.Reader
 	Digests          *[]Digest
+	Skipped          *[]Skip
+	lenient          bool
 }
 
 func Read(paths []string, opt Options) ([]Object, error) {
@@ -105,7 +115,11 @@ func readPath(p string, opt Options) ([]Object, error) {
 	}
 	var out []Object
 	for _, name := range names {
-		objs, err := readFile(name, opt)
+		if reason, ok := nonManifestName(filepath.Base(name)); ok {
+			skip(opt, Skip{File: name, Reason: reason})
+			continue
+		}
+		objs, err := readTreeFile(name, opt)
 		if err != nil {
 			return nil, err
 		}
@@ -145,6 +159,56 @@ func readFile(name string, opt Options) ([]Object, error) {
 	return parse(data, name, opt)
 }
 
+func readTreeFile(name string, opt Options) ([]Object, error) {
+	opt.lenient = true
+	return readFile(name, opt)
+}
+
+func nonManifestName(base string) (string, bool) {
+	lower := strings.ToLower(base)
+	switch {
+	case lower == "kustomization.yaml", lower == "kustomization.yml":
+		return "kustomize file, not a Kubernetes object", true
+	case lower == "chart.yaml", lower == "chart.yml":
+		return "Helm chart file, not a Kubernetes object", true
+	case isValuesFile(lower):
+		return "Helm values file, not a Kubernetes object", true
+	}
+	return "", false
+}
+
+func isValuesFile(lower string) bool {
+	ext := filepath.Ext(lower)
+	if ext != ".yaml" && ext != ".yml" {
+		return false
+	}
+	stem := strings.TrimSuffix(lower, ext)
+	return stem == "values" || strings.HasPrefix(stem, "values-") || strings.HasPrefix(stem, "values.")
+}
+
+func skip(opt Options, s Skip) {
+	if opt.Skipped != nil {
+		*opt.Skipped = append(*opt.Skipped, s)
+	}
+}
+
+func notManifestReason(m map[string]interface{}) string {
+	switch {
+	case !hasString(m, "apiVersion"):
+		return "no apiVersion"
+	case !hasString(m, "kind"):
+		return "no kind"
+	case !hasString(m, "metadata", "name") && !hasString(m, "metadata", "generateName"):
+		return "no metadata.name"
+	}
+	return ""
+}
+
+func hasString(m map[string]interface{}, path ...string) bool {
+	v, found, err := unstructured.NestedString(m, path...)
+	return err == nil && found && v != ""
+}
+
 func record(opt Options, path string, data []byte) {
 	if opt.Digests == nil {
 		return
@@ -167,10 +231,20 @@ func parse(data []byte, file string, opt Options) ([]Object, error) {
 		}
 		m, err := toMap(raw)
 		if err != nil {
+			if opt.lenient && errors.Is(err, errNotObject) {
+				skip(opt, Skip{File: file, Doc: doc, Reason: err.Error()})
+				continue
+			}
 			return nil, fmt.Errorf("%s#%d: %w", file, doc, err)
 		}
 		if m == nil {
 			continue
+		}
+		if opt.lenient {
+			if reason := notManifestReason(m); reason != "" && !isList(m) {
+				skip(opt, Skip{File: file, Doc: doc, Reason: reason})
+				continue
+			}
 		}
 		objs, err := expand(m, Source{File: file, Doc: doc, Line: lineOf(starts, doc)}, opt)
 		if err != nil {
@@ -288,13 +362,19 @@ func toMap(raw json.RawMessage) (map[string]interface{}, error) {
 		return nil, nil
 	}
 	if trimmed[0] != '{' {
-		return nil, errors.New("document is not an object")
+		return nil, errNotObject
 	}
 	var m map[string]interface{}
 	if err := utiljson.Unmarshal(trimmed, &m); err != nil {
 		return nil, err
 	}
 	return m, nil
+}
+
+func isList(m map[string]interface{}) bool {
+	kind, _ := m["kind"].(string)
+	_, ok := m["items"].([]interface{})
+	return ok && strings.HasSuffix(kind, "List")
 }
 
 func expand(m map[string]interface{}, src Source, opt Options) ([]Object, error) {
@@ -330,7 +410,7 @@ func build(m map[string]interface{}, src Source, opt Options) (Object, error) {
 	if err != nil {
 		return Object{}, err
 	}
-	name, err := requiredString(m, "metadata", "name")
+	name, err := objectName(m)
 	if err != nil {
 		return Object{}, err
 	}
@@ -348,6 +428,22 @@ func build(m map[string]interface{}, src Source, opt Options) (Object, error) {
 		Source: src,
 		U:      u,
 	}, nil
+}
+
+func objectName(m map[string]interface{}) (string, error) {
+	name, err := requiredString(m, "metadata", "name")
+	if err == nil {
+		return name, nil
+	}
+	if generate, found, gerr := unstructured.NestedString(m, "metadata", "generateName"); gerr == nil && found && generate != "" && !hasField(m, "metadata", "name") {
+		return generate, nil
+	}
+	return "", err
+}
+
+func hasField(m map[string]interface{}, path ...string) bool {
+	_, found, _ := unstructured.NestedFieldNoCopy(m, path...)
+	return found
 }
 
 func requiredString(m map[string]interface{}, path ...string) (string, error) {
