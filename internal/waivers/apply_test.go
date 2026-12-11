@@ -252,22 +252,19 @@ func TestApplyExpiryOnTheDayIsStillValid(t *testing.T) {
 	}
 }
 
-func TestNowFromEnv(t *testing.T) {
+func TestNowIgnoresEnvironment(t *testing.T) {
 	t.Setenv("KSHIELD_NOW", "2027-03-05")
-	now, err := Now()
-	if err != nil {
-		t.Fatalf("now: %v", err)
+	if d := time.Since(Now()); d < -time.Minute || d > time.Minute {
+		t.Fatalf("Now is %v away from the system clock", d)
 	}
-	if got := now.UTC().Format(DateLayout); got != "2027-03-05" {
+}
+
+func TestClockOverride(t *testing.T) {
+	old := Clock
+	t.Cleanup(func() { Clock = old })
+	Clock = func() time.Time { return time.Date(2027, 3, 5, 12, 0, 0, 0, time.UTC) }
+	if got := Now().UTC().Format(DateLayout); got != "2027-03-05" {
 		t.Fatalf("now %s", got)
-	}
-	t.Setenv("KSHIELD_NOW", "not-a-date")
-	if _, err := Now(); err == nil {
-		t.Fatal("Now succeeded with a bad KSHIELD_NOW")
-	}
-	t.Setenv("KSHIELD_NOW", "")
-	if _, err := Now(); err != nil {
-		t.Fatalf("Now without the env var: %v", err)
 	}
 }
 

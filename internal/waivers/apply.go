@@ -2,21 +2,15 @@ package waivers
 
 import (
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/sv222/kshield/internal/report"
 )
 
-func Now() (time.Time, error) {
-	if v := os.Getenv("KSHIELD_NOW"); v != "" {
-		t, err := time.Parse(DateLayout, v)
-		if err != nil {
-			return time.Time{}, fmt.Errorf("KSHIELD_NOW %q is not a %s date", v, DateLayout)
-		}
-		return t, nil
-	}
-	return time.Now(), nil
+var Clock = time.Now
+
+func Now() time.Time {
+	return Clock()
 }
 
 func DateUTC(t time.Time) time.Time {
