@@ -67,6 +67,17 @@ func TestRBACMatchesReadSet(t *testing.T) {
 	}
 }
 
+func TestRBACNoSecretsVariant(t *testing.T) {
+	full := readRBAC[rbacv1.ClusterRole](t, "../../deploy/rbac/kshield-scan.yaml")
+	role := readRBAC[rbacv1.ClusterRole](t, "../../deploy/rbac/kshield-scan-no-secrets.yaml")
+	if role.APIVersion != "rbac.authorization.k8s.io/v1" || role.Kind != "ClusterRole" || role.Name != "kshield-scan-no-secrets" || role.Namespace != "" {
+		t.Fatalf("header %s %s %s/%s", role.APIVersion, role.Kind, role.Namespace, role.Name)
+	}
+	want := grants(t, full.Rules)
+	delete(want, "/secrets")
+	assertGrants(t, grants(t, role.Rules), want)
+}
+
 func assertGrants(t *testing.T, got, want map[string][]string) {
 	t.Helper()
 	for _, k := range slices.Sorted(maps.Keys(want)) {
