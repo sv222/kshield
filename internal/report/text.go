@@ -22,6 +22,9 @@ func WriteText(w io.Writer, r *Report) error {
 	if c := r.Scan.Cluster; c != nil {
 		fmt.Fprintf(&b, "cluster: context %s | server %s | namespaces %s | node probe %s\n", c.Context, c.Server, namespacesLabel(c), nodeProbeLabel(c))
 	}
+	if len(r.Scan.SkippedChecks) > 0 {
+		fmt.Fprintf(&b, "note: skipped checks (--skip-checks): %s\n", strings.Join(r.Scan.SkippedChecks, ", "))
+	}
 	if noAIWorkloads(r) {
 		b.WriteString(noAIWorkloadsNote + "\n")
 	}

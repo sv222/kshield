@@ -51,6 +51,7 @@ type ScanInfo struct {
 	Objects          int           `json:"objects"`
 	AIWorkloads      int           `json:"aiWorkloads"`
 	WorkloadSelector string        `json:"workloadSelector,omitempty"`
+	SkippedChecks    []string      `json:"skippedChecks,omitempty"`
 	Cluster          *ClusterInfo  `json:"cluster,omitempty"`
 }
 
@@ -193,6 +194,7 @@ type CheckResult struct {
 	Verdict  string    `json:"verdict"`
 	Severity string    `json:"severity"`
 	Fix      string    `json:"fix"`
+	Skipped  bool      `json:"skipped,omitempty"`
 	Refs     []Ref     `json:"refs"`
 	Findings []Finding `json:"findings"`
 }

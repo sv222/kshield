@@ -15,7 +15,7 @@ kshield scan manifest -f examples/hardened/vllm.yaml
 
 All workload checks pass or warn. Two WARN findings remain on purpose: the image is not pinned by digest (KS-WL-012), and the vLLM example sets no `--load-format` (KS-AI-003). Pin the digest and add `--load-format safetensors` for your own model.
 
-The scan also reports FAIL for KS-NET-001 and KS-RT-001 to KS-RT-003. Those checks look for egress default-deny, Tetragon guards and the Kyverno admission guard. They are cluster policies, not part of a workload manifest. `kshield remediate` writes them. A test in CI scans each example together with the generated policies and expects no FAIL.
+The scan also reports FAIL for KS-NET-001 and KS-RT-001 to KS-RT-003. Those checks look for egress default-deny, Tetragon guards and the Kyverno admission guard. They are cluster policies, not part of a workload manifest. `kshield remediate` writes them. If another policy engine enforces the same rules, scan with `--skip-checks KS-NET-001,KS-RT-001,KS-RT-002,KS-RT-003`. A test in CI scans each example together with the generated policies and expects no FAIL.
 
 The Ollama example sets the annotation `kshield.io/gateway-auth: "true"`. Ollama has no authentication of its own, so without the annotation KS-AI-010 reports a WARN. The annotation is a claim by the manifest author that the NetworkPolicy or a gateway limits who can call the engine. kshield cannot check it, so it reports INFO and names the annotation.
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
@@ -217,6 +218,10 @@ func isSecret(ref load.ObjectRef) bool {
 	return ref.Kind == "Secret" && ref.APIVersion == "v1"
 }
 
+func nameless(o *load.Object) bool {
+	return o != nil && o.U != nil && o.U.GetName() == ""
+}
+
 func owned(o *load.Object) bool {
 	return o != nil && o.U != nil && len(o.U.GetOwnerReferences()) > 0
 }
@@ -258,6 +263,9 @@ func (b *builder) base() ([]byte, error) {
 		case isSecret(o.Ref):
 			b.excluded = append(b.excluded, o.Ref)
 			continue
+		case nameless(o):
+			b.unnamed = append(b.unnamed, o.Ref)
+			continue
 		case owned(o):
 			b.generated = append(b.generated, o.Ref)
 			continue
@@ -272,6 +280,11 @@ func (b *builder) base() ([]byte, error) {
 }
 
 func Write(dir string, b *Bundle) error {
+	for name := range b.Files {
+		if err := checkBundleName(name); err != nil {
+			return err
+		}
+	}
 	entries, err := os.ReadDir(dir)
 	exists := err == nil
 	switch {
@@ -307,4 +320,11 @@ func Write(dir string, b *Bundle) error {
 		}
 	}
 	return os.Rename(tmp, dir)
+}
+
+func checkBundleName(name string) error {
+	if !fs.ValidPath(name) || name == "." || strings.ContainsAny(name, "\\\x00") {
+		return fmt.Errorf("bundle file name %q is not a safe relative path", name)
+	}
+	return nil
 }

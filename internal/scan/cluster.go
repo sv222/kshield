@@ -38,6 +38,7 @@ type ClusterOptions struct {
 	NodeProbe        bool
 	Probe            cluster.ProbeOptions
 	Client           *cluster.Client
+	SkipChecks       []string
 }
 
 func CheckProfile(id string) error {
@@ -48,8 +49,20 @@ func CheckProfile(id string) error {
 	return validate(p, profileChecks(p, check.All()))
 }
 
+func checkSkips(profileID string, ids []string) error {
+	p, err := profile.Load(profileID)
+	if err != nil {
+		return err
+	}
+	_, err = skipSet(ids, profileChecks(p, check.All()))
+	return err
+}
+
 func Cluster(ctx context.Context, opt ClusterOptions) (*report.Report, []load.Object, error) {
 	if err := CheckProfile(opt.ProfileID); err != nil {
+		return nil, nil, err
+	}
+	if err := checkSkips(opt.ProfileID, opt.SkipChecks); err != nil {
 		return nil, nil, err
 	}
 	c := opt.Client
@@ -159,7 +172,16 @@ func clusterObjectsInput(objs []load.Object, facts *check.ClusterFacts, opt Clus
 		Checks: []report.CheckResult{},
 	}
 	j := newJudge(opt, objs)
+	skip, err := skipSet(opt.SkipChecks, checks)
+	if err != nil {
+		return nil, nil, err
+	}
+	r.Scan.SkippedChecks = skip.ids()
 	for _, c := range checks {
+		if skip[c.ID] {
+			r.Checks = append(r.Checks, skippedResult(c, p.Checks[c.ID]))
+			continue
+		}
 		r.Checks = append(r.Checks, checkResult(c, p.Checks[c.ID], j.apply(c, live.merge(c, check.Evaluate(c, in))), nil))
 	}
 	r.Errors = append(append([]string{}, opt.Errors...), j.extraErrors()...)

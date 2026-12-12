@@ -41,7 +41,7 @@ const (
 )
 
 const usage = `usage:
-  kshield scan manifest -f <file|dir|-> [-f ...] [-n <ns>] [--profile dora] [--workload-selector <selector>] [--format text|json|html|pdf|sarif] [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--waivers <file>] [--no-waivers] [--strict-waivers] [--baseline <scan.json>] [--fail-on-new] [--evidence <dir> [--sign-key <file>]]
+  kshield scan manifest -f <file|dir|-> [-f ...] [-n <ns>] [--profile dora] [--workload-selector <selector>] [--skip-checks <id,...>] [--format text|json|html|pdf|sarif] [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--waivers <file>] [--no-waivers] [--strict-waivers] [--baseline <scan.json>] [--fail-on-new] [--evidence <dir> [--sign-key <file>]]
   kshield scan cluster [--kubeconfig <file>] [--context <name>] [-n <ns> ...] [--profile dora] [--workload-selector <selector>] [--node-probe [--probe-namespace kube-system] [--probe-timeout 60s] [--probe-image <ref>]] [--format text|json|html|pdf|sarif] [--out <path>] [--fail-on fail|warn|never] [--deterministic] [--waivers <file>] [--no-waivers] [--strict-waivers] [--baseline <scan.json>] [--fail-on-new] [--evidence <dir> [--sign-key <file>]]
   kshield remediate --from <scan.json> [-f <file|dir|-> ...] [-n <ns>] [--kubeconfig <file>] [--context <name>] [--mode audit|enforce] [--allow-fqdn <name> ...] [--allow-cidr <cidr> ...] [--out <dir>] [--include-waived] [--apply [--apply-patches] [--dry-run] [--yes] [--force-conflicts] [--skip-missing-crds]]
   kshield checks list [--profile dora] [--format text|json]
@@ -120,6 +120,8 @@ func runScan(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return ExitUsage
 }
 
+const skipChecksHelp = "check ids to skip, comma separated (repeatable); a skipped check is reported as N/A and listed in the report"
+
 type stringList []string
 
 func (l *stringList) String() string { return strings.Join(*l, ",") }
@@ -145,6 +147,8 @@ func scanManifest(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	format := fs.String("format", formatText, "report format")
 	workloadSelector := fs.String("workload-selector", "", "label selector for workloads to scan as AI workloads")
 	out := fs.String("out", "", "report file (default stdout)")
+	var skipChecks stringList
+	fs.Var(&skipChecks, "skip-checks", skipChecksHelp)
 	failOn := fs.String("fail-on", failOnFail, "fail, warn or never")
 	deterministic := fs.Bool("deterministic", false, "byte-identical output for the same input")
 	var wf waiverScanFlags
@@ -184,6 +188,8 @@ func scanManifest(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		WorkloadSelector: *workloadSelector,
 		Deterministic:    *deterministic,
 		Stdin:            stdin,
+		Notice:           stderr,
+		SkipChecks:       skipChecks,
 	})
 	if err != nil {
 		return usageError(stderr, "%v", err)

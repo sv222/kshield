@@ -14,6 +14,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `go install` builds report their module version and commit in `kshield version`.
 - `golang.org/x/net` v0.64.0 and the Go 1.27.5 toolchain fix the vulnerabilities GO-2026-7038, GO-2026-7049, GO-2026-7051 and GO-2026-7052 that `govulncheck` reports.
 
+- `remediate` no longer writes outside `--out`. The name of the 6902 patch file came from the `kind`, `namespace` and `name` in the manifest, so a name like `x/../../../tmp/y` created `/tmp/y.yaml`. File names are now reduced to safe characters (a short hash keeps them distinct), and `Write` refuses any bundle path that is absolute or contains `..`, a backslash or a NUL.
+- `scan manifest -f <dir>` skips files that are not Kubernetes objects (`kustomization.yaml`, `Chart.yaml`, `values*.yaml`, workflow files, JSON that is not an object) with one line each on stderr, instead of stopping with exit 2 on the first one. A syntax error and a file named directly with `-f` are still errors. Objects with `metadata.generateName` and no `name` are accepted; `remediate` leaves them out of the bundle and lists them in `MANUAL.md`.
+- KS-WL-011 no longer reports FAIL for names such as `SECRET_NAME`, `TOKEN_URL` or `API_KEY_ENABLED`, for the values `true`, `false`, `yes`, `no`, `on` and `off`, or for a short number in a `TOKEN` variable (`MAX_TOKEN=4096`). `TOKENS` is now treated like `SECRETS` and `PASSWORDS`.
+- `--skip-checks <id,...>` on `scan manifest` and `scan cluster` leaves checks out, reported as N/A and listed in the report. It is the way out for KS-RT-001 to KS-RT-003 and KS-NET-001 when another policy engine enforces the rule.
+- `evidence verify` without `--pub-key` no longer prints `evidence: OK` for a signed pack. It prints `evidence: NOT VERIFIED` and exits 1; `--hashes-only` checks the file hashes only.
+- The `KSHIELD_NOW` environment variable is removed. It moved the date used for waiver expiry, so it could bring an expired waiver back.
+- `deploy/rbac/kshield-scan-no-secrets.yaml` is a scan role without `get` on `secrets`, and the README says what the default role grants and why.
+- SARIF locations are relative to the current directory when the file is inside it.
+- README: the sample header shows the version, KS-PRE-004 on Kind is UNKNOWN (not a pass or fail) and the SARIF limits are described.
+
 ### Added
 
 - `kshield --version` as an alias of `kshield version`.

@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sv222/kshield/internal/cli"
 	"github.com/sv222/kshield/internal/pdftext"
 	"github.com/sv222/kshield/internal/report"
+	"github.com/sv222/kshield/internal/waivers"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -160,7 +162,7 @@ func lineAt(lines []string, i int) string {
 const waiversFile = "examples/waivers/.kshield-waivers.yaml"
 
 func TestToxicWaivedGolden(t *testing.T) {
-	t.Setenv("KSHIELD_NOW", "2026-12-01")
+	fixNow(t, "2026-12-01")
 	t.Chdir("..")
 	for _, tc := range []struct{ format, profile, golden string }{
 		{"text", "dora", "test/golden/toxic-waived.txt"},
@@ -201,7 +203,7 @@ func TestToxicWaivedGolden(t *testing.T) {
 }
 
 func TestToxicWaivedPDF(t *testing.T) {
-	t.Setenv("KSHIELD_NOW", "2026-12-01")
+	fixNow(t, "2026-12-01")
 	t.Chdir("..")
 	pdf := filepath.Join(t.TempDir(), "waived.pdf")
 	var stdout, stderr bytes.Buffer
@@ -226,7 +228,7 @@ func TestToxicWaivedPDF(t *testing.T) {
 }
 
 func TestToxicWaivedSARIF(t *testing.T) {
-	t.Setenv("KSHIELD_NOW", "2026-12-01")
+	fixNow(t, "2026-12-01")
 	t.Chdir("..")
 	var stdout, stderr bytes.Buffer
 	args := []string{"scan", "manifest", "-f", toxicInput, "-n", "ai-inference", "--deterministic", "--format", "sarif", "--waivers", waiversFile}
@@ -371,4 +373,15 @@ func TestToxicBaselineGolden(t *testing.T) {
 			t.Fatal("the changed input has no FAIL findings, the test scenario is broken")
 		}
 	})
+}
+
+func fixNow(t *testing.T, date string) {
+	t.Helper()
+	day, err := time.Parse(waivers.DateLayout, date)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := waivers.Clock
+	t.Cleanup(func() { waivers.Clock = old })
+	waivers.Clock = func() time.Time { return day }
 }

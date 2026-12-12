@@ -265,6 +265,15 @@ func (b *builder) beforeApply(m *manualWriter) {
 		}
 		m.f("\n")
 	}
+	if len(b.unnamed) > 0 {
+		empty = false
+		m.f("### Objects without a fixed name left out of the bundle\n\n")
+		m.f("These objects have `metadata.generateName` and no `metadata.name`. `kustomize build` cannot target them, so `base/manifests.yaml` leaves them out and kshield never patches them. Fix the manifests by hand.\n\n")
+		for _, ref := range b.unnamed {
+			m.f("- %s\n", code(ref.String()))
+		}
+		m.f("\n")
+	}
 	if len(b.generated) > 0 {
 		empty = false
 		m.f("### Generated objects left out of the bundle\n\n")

@@ -46,10 +46,7 @@ func waiversCheck(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return usageError(stderr, "%v", err)
 	}
-	now, err := waivers.Now()
-	if err != nil {
-		return usageError(stderr, "%v", err)
-	}
+	now := waivers.Now()
 	if err := set.CheckCreated(now); err != nil {
 		return usageError(stderr, "%v", err)
 	}
@@ -136,10 +133,7 @@ func (f *waiverScanFlags) apply(r *report.Report, stderr io.Writer) (*waiverLoad
 	if err != nil {
 		return nil, usageError(stderr, "%v", err)
 	}
-	now, err := waivers.Now()
-	if err != nil {
-		return nil, usageError(stderr, "%v", err)
-	}
+	now := waivers.Now()
 	if err := set.CheckCreated(now); err != nil {
 		return nil, usageError(stderr, "%v", err)
 	}

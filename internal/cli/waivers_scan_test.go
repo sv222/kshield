@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sv222/kshield/internal/report"
+	"github.com/sv222/kshield/internal/waivers"
 )
 
 const waiverYAML = `version: 1
@@ -35,7 +37,7 @@ func decodeScanReport(t *testing.T, out string) *report.Report {
 }
 
 func TestScanManifestWaiversFlag(t *testing.T) {
-	t.Setenv("KSHIELD_NOW", "2026-11-15")
+	fixNow(t, "2026-11-15")
 	path := writeManifest(t, "vllm.yaml", rootVLLMDeployment)
 	wf := writeManifest(t, "w.yaml", waiverYAML)
 	code, out, errs := run(t, "", "scan", "manifest", "-f", path, "--deterministic", "--format", "json", "--waivers", wf)
@@ -91,7 +93,7 @@ func TestScanManifestWaiversFlag(t *testing.T) {
 }
 
 func TestScanWaiversAutoDiscovery(t *testing.T) {
-	t.Setenv("KSHIELD_NOW", "2026-11-15")
+	fixNow(t, "2026-11-15")
 	dir := t.TempDir()
 	t.Chdir(dir)
 	if err := os.WriteFile(filepath.Join(dir, ".kshield-waivers.yaml"), []byte(waiverYAML), 0o644); err != nil {
@@ -142,14 +144,10 @@ waivers:
 	if code, _, errs := run(t, "", "scan", "manifest", "-f", path, "--waivers", missing); code != ExitUsage || errs == "" {
 		t.Fatalf("missing waivers file: code %d stderr %q", code, errs)
 	}
-	t.Setenv("KSHIELD_NOW", "not-a-date")
-	if code, _, errs := run(t, "", "scan", "manifest", "-f", path, "--waivers", wf); code != ExitUsage || !strings.Contains(errs, "KSHIELD_NOW") {
-		t.Fatalf("bad KSHIELD_NOW: code %d stderr %q", code, errs)
-	}
 }
 
 func TestScanStrictWaivers(t *testing.T) {
-	t.Setenv("KSHIELD_NOW", "2026-11-15")
+	fixNow(t, "2026-11-15")
 	path := writeManifest(t, "vllm.yaml", rootVLLMDeployment)
 	wf := writeManifest(t, "w.yaml", waiverYAML)
 	if code, _, errs := run(t, "", "scan", "manifest", "-f", path, "--waivers", wf, "--strict-waivers", "--fail-on", "never"); code != ExitUsage || !strings.Contains(errs, "--strict-waivers") {
@@ -217,7 +215,7 @@ func TestScanBaseline(t *testing.T) {
 }
 
 func TestWaiversCheckCommand(t *testing.T) {
-	t.Setenv("KSHIELD_NOW", "2026-12-01")
+	fixNow(t, "2026-12-01")
 	wf := writeManifest(t, "w.yaml", waiverYAML)
 	code, out, errs := run(t, "", "waivers", "check", wf)
 	if code != ExitOK || errs != "" {
@@ -255,7 +253,7 @@ waivers:
 }
 
 func TestFutureCreatedWaiverIsInputError(t *testing.T) {
-	t.Setenv("KSHIELD_NOW", "2026-11-30")
+	fixNow(t, "2026-11-30")
 	path := writeManifest(t, "vllm.yaml", rootVLLMDeployment)
 	wf := writeManifest(t, "future.yaml", `version: 1
 waivers:
@@ -304,4 +302,15 @@ func TestSARIFOmitsAbsentFindings(t *testing.T) {
 			t.Errorf("result %d has no physicalLocation", i)
 		}
 	}
+}
+
+func fixNow(t *testing.T, date string) {
+	t.Helper()
+	day, err := time.Parse(waivers.DateLayout, date)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := waivers.Clock
+	t.Cleanup(func() { waivers.Clock = old })
+	waivers.Clock = func() time.Time { return day }
 }

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -204,5 +206,21 @@ func sarifURI(file string) string {
 	if file == "-" {
 		return "stdin"
 	}
-	return (&url.URL{Path: file}).String()
+	return (&url.URL{Path: relativeToCwd(file)}).String()
+}
+
+func relativeToCwd(file string) string {
+	native := filepath.FromSlash(file)
+	if !filepath.IsAbs(native) {
+		return file
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return file
+	}
+	rel, err := filepath.Rel(cwd, native)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return file
+	}
+	return filepath.ToSlash(rel)
 }

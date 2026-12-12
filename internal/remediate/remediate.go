@@ -41,6 +41,10 @@ const (
 	noNamespace   = "_"
 	fileSeparator = ","
 
+	maxFileBase         = 180
+	hashHexLen          = 8
+	hashSuffixSeparator = "-"
+
 	probeOnlyCheck = "KS-PRE-004"
 	kindPod        = "Pod"
 
@@ -50,6 +54,7 @@ const (
 
 	reasonNoNamespace = "the object has no namespace; kshield writes namespaced policies only; cover it by hand"
 	reasonConflict    = "the fix could not be rendered together with the other fixes of the object: %v"
+	reasonNameless    = "%s has metadata.generateName and no metadata.name, so kustomize cannot target it; change the manifest by hand"
 	reasonOwnedIn     = "%s has metadata.ownerReferences, so its controller reverts a patch; fix the owner %s instead"
 	reasonOwnedOut    = "%s has metadata.ownerReferences, so its controller reverts a patch; fix the owner %s by hand (it is not in the input)"
 	reasonKeptPolicy  = "an existing %s/%s already has this name; audit mode never changes it; switch it to enforce by hand or run with --mode enforce"
@@ -125,6 +130,7 @@ type builder struct {
 	moved         []movedValue
 	excluded      []load.ObjectRef
 	generated     []load.ObjectRef
+	unnamed       []load.ObjectRef
 	literals      []string
 	includeWaived bool
 	waivedKeys    map[string]bool
@@ -266,7 +272,7 @@ func manifestRescan(opt Options, sr *report.Report) (*report.Report, *check.Inpu
 	if ns == "" {
 		ns = sr.Scan.Namespace
 	}
-	return scan.ManifestInput(scan.Options{Inputs: inputs, Namespace: ns, ProfileID: sr.Profile.ID, WorkloadSelector: sr.Scan.WorkloadSelector, Deterministic: true, Stdin: opt.Stdin})
+	return scan.ManifestInput(scan.Options{Inputs: inputs, Namespace: ns, ProfileID: sr.Profile.ID, WorkloadSelector: sr.Scan.WorkloadSelector, Deterministic: true, Stdin: opt.Stdin, SkipChecks: sr.Scan.SkippedChecks})
 }
 
 func clusterRescan(opt Options, sr *report.Report) (*report.Report, *check.Input, error) {
@@ -516,6 +522,10 @@ func (b *builder) decide(it *item) {
 		it.reason = b.podReason(f.Object)
 		return
 	}
+	if (fixer != nil || it.fix != check.FixPolicy) && nameless(obj) {
+		it.reason = fmt.Sprintf(reasonNameless, obj.Ref)
+		return
+	}
 	if (fixer != nil || it.fix != check.FixPolicy) && owned(obj) {
 		it.reason = b.ownedReason(obj)
 		return
@@ -714,5 +724,34 @@ func patchFileName(ref load.ObjectRef) string {
 	if ns == "" {
 		ns = noNamespace
 	}
-	return Dir6902 + "/" + strings.Join([]string{group, ref.Kind, ns, ref.Name}, "_") + ".yaml"
+	parts := []string{group, ref.Kind, ns, ref.Name}
+	safe := make([]string, len(parts))
+	changed := false
+	for i, p := range parts {
+		safe[i] = safeFilePart(p)
+		changed = changed || safe[i] != p
+	}
+	base := strings.Join(safe, "_")
+	if changed || len(base) > maxFileBase {
+		sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+		base = base[:min(len(base), maxFileBase-len(hashSuffixSeparator)-hashHexLen)] + hashSuffixSeparator + hex.EncodeToString(sum[:])[:hashHexLen]
+	}
+	return Dir6902 + "/" + base + ".yaml"
+}
+
+func safeFilePart(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	out := b.String()
+	for strings.Contains(out, "..") {
+		out = strings.ReplaceAll(out, "..", "._")
+	}
+	return out
 }
