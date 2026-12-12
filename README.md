@@ -54,6 +54,8 @@ sha256sum --ignore-missing -c checksums.txt
 
 ## Quickstart
 
+The sample files of the quickstart (`test/corpus/`) and the RBAC files (`deploy/rbac/`) are in the repository, not in the release archives or the `go install` build. Clone the repository and run the commands from its root, or use your own manifests.
+
 Scan the insecure sample stack from the test corpus:
 
 ```bash
@@ -223,7 +225,7 @@ kshield remediate --from scan.json -f app.yaml --out fix --apply --dry-run
 kshield remediate --from scan.json -f app.yaml --out fix --apply
 ```
 
-- Off by default. The bundle is written first, then applied. It uses the kubeconfig context from `--kubeconfig` and `--context` (for a cluster `scan.json`, the context of the scan).
+- Off by default. The bundle is written first, then applied. It uses the kubeconfig context from `--kubeconfig` and `--context` (for a cluster `scan.json`, the context of the scan). If you apply with another kubeconfig, for example a service account with only the apply roles, pass `--context <name>` for a context of that file.
 - Before it changes anything, kshield prints the context, the server and the objects (kind, namespace, name), and asks `Apply N objects to context X? [y/N]`. `--yes` skips the question. Without a terminal and without `--yes` it refuses (exit 2).
 - `--dry-run` runs a server-side dry run, prints the result and changes nothing.
 - A real apply first dry-runs every object on the server. If the server rejects one, nothing is applied (exit 4). Server-side apply cannot remove a field that another manager owns, so a patch that swaps a volume type (the `/dev/shm` hostPath fix of KS-WL-005) is rejected on an object that was created by another tool. Apply that patch with the kustomize bundle by hand.
@@ -348,7 +350,7 @@ jobs:
           sarif_file: kshield.sarif
 ```
 
-To fail the build on findings, drop `--fail-on never` (or use `--fail-on warn`). Add `--no-waivers` so that a `.kshield-waivers.yaml` in a pull request cannot silence findings. `-f k8s/` reads every `.yaml`, `.yml` and `.json` file under the directory; files that are not Kubernetes objects (`kustomization.yaml`, `Chart.yaml`, `values*.yaml`, workflow files) are skipped with one line each on stderr, and a file named directly with `-f` must be a valid manifest. A manifest scan reports FAIL for KS-RT-001 to KS-RT-003 and KS-NET-001 unless the input holds kshield's own guard policies; see "Skip a check".
+To fail the build on findings, drop `--fail-on never` (or use `--fail-on warn`). Add `--no-waivers` so that a `.kshield-waivers.yaml` in a pull request cannot silence findings. `-f k8s/` reads every `.yaml`, `.yml` and `.json` file under the directory; files that are not Kubernetes objects (`kustomization.yaml`, `Chart.yaml`, `values*.yaml`, workflow files, Helm templates with `{{ }}` markers) are skipped with one line each on stderr, and a file named directly with `-f` must be a valid manifest. A manifest scan reports FAIL for KS-RT-001 to KS-RT-003 and KS-NET-001 unless the input holds kshield's own guard policies; see "Skip a check".
 
 ## How it works
 

@@ -89,3 +89,22 @@ func TestConnectErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestConnectMissingContextNamesTheContextFlag(t *testing.T) {
+	_, err := Connect(writeKubeconfig(t), "three")
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, want := range []string{`context "three" does not exist`, "--context", "two"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+}
+
+func TestConnectMissingContextWithoutOtherChoice(t *testing.T) {
+	_, err := Connect(filepath.Join(t.TempDir(), "none"), "")
+	if err == nil || strings.Contains(err.Error(), "--context") {
+		t.Errorf("error %v, want no --context hint for a missing file", err)
+	}
+}

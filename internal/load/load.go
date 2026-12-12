@@ -23,6 +23,8 @@ import (
 
 var errNotObject = errors.New("document is not an object")
 
+const helmTemplateReason = "Helm template, not a Kubernetes manifest: render it with helm template and pipe the output to kshield scan manifest -f -"
+
 const (
 	stdinPath    = "-"
 	peekSize     = 4096
@@ -226,6 +228,13 @@ func parse(data []byte, file string, opt Options) ([]Object, error) {
 		if err := dec.Decode(&raw); err != nil {
 			if errors.Is(err, io.EOF) {
 				return out, nil
+			}
+			if bytes.Contains(data, []byte("{{")) {
+				if opt.lenient {
+					skip(opt, Skip{File: file, Reason: helmTemplateReason})
+					return nil, nil
+				}
+				return nil, fmt.Errorf("%s#%d: %w (%s)", file, doc, err, helmTemplateReason)
 			}
 			return nil, fmt.Errorf("%s#%d: %w", file, doc, err)
 		}
