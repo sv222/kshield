@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The README says that the quickstart and the RBAC files need a clone of the repository.
 - A missing kubeconfig context now says which contexts the file has and to pass `--context`. `remediate --apply` from a cluster `scan.json` with another `--kubeconfig` needs `--context`.
 - `scan manifest -f <dir>` skips Helm template files (a YAML syntax error in a file with `{{` markers) with one line on stderr that says to render them with `helm template`, instead of stopping with exit 2. A template named directly with `-f` still fails, and its error now says the same.
 

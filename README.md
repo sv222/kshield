@@ -54,6 +54,8 @@ sha256sum --ignore-missing -c checksums.txt
 
 ## Quickstart
 
+The sample files of the quickstart (`test/corpus/`) and the RBAC files (`deploy/rbac/`) are in the repository, not in the release archives or the `go install` build. Clone the repository and run the commands from its root, or use your own manifests.
+
 Scan the insecure sample stack from the test corpus:
 
 ```bash
