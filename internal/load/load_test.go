@@ -805,3 +805,47 @@ func TestNameWinsOverGenerateName(t *testing.T) {
 		t.Errorf("refs = %v, want %v", got, want)
 	}
 }
+
+const helmTemplate = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {{ .Release.Name }}\n  labels:\n    {{- include \"chart.labels\" . | nindent 4 }}\n"
+
+func TestDirectorySkipsHelmTemplates(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "ok.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n")
+	writeFile(t, filepath.Join(dir, "chart", "Chart.yaml"), "apiVersion: v2\nname: c\nversion: 0.1.0\n")
+	writeFile(t, filepath.Join(dir, "chart", "templates", "deployment.yaml"), helmTemplate)
+	var skipped []Skip
+	objs, err := Read([]string{dir}, Options{Skipped: &skipped})
+	if err != nil {
+		t.Fatalf("a Helm template in a directory stopped the scan: %v", err)
+	}
+	if got, want := refStrings(objs), []string{"ConfigMap/a"}; !slices.Equal(got, want) {
+		t.Errorf("refs = %v, want %v", got, want)
+	}
+	var reasons []string
+	for _, s := range skipped {
+		if filepath.Base(s.File) == "deployment.yaml" {
+			reasons = append(reasons, s.Reason)
+		}
+	}
+	if len(reasons) != 1 || !strings.Contains(reasons[0], "helm template") {
+		t.Errorf("skip reasons for deployment.yaml = %q, want one that names helm template", reasons)
+	}
+}
+
+func TestNamedHelmTemplateErrorNamesHelm(t *testing.T) {
+	p := filepath.ToSlash(filepath.Join(t.TempDir(), "deployment.yaml"))
+	writeFile(t, p, helmTemplate)
+	_, err := Read([]string{p}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "deployment.yaml#0: ") || !strings.Contains(err.Error(), "helm template") {
+		t.Errorf("err = %v, want a parse error that names helm template", err)
+	}
+}
+
+func TestDirectoryStillFailsOnSyntaxErrorsWithoutTemplateMarkers(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "bad.yaml"), "apiVersion: v1\nkind: ConfigMap\nmetadata: [\n")
+	_, err := Read([]string{dir}, Options{})
+	if err == nil || strings.Contains(err.Error(), "helm template") {
+		t.Errorf("err = %v, want a plain parse error", err)
+	}
+}
