@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `scan manifest -f <dir>` skips Helm template files (a YAML syntax error in a file with `{{` markers) with one line on stderr that says to render them with `helm template`, instead of stopping with exit 2. A template named directly with `-f` still fails, and its error now says the same.
+
 ## [0.5.1] - 2026-12-12
 
 ### Fixed

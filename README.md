@@ -348,7 +348,7 @@ jobs:
           sarif_file: kshield.sarif
 ```
 
-To fail the build on findings, drop `--fail-on never` (or use `--fail-on warn`). Add `--no-waivers` so that a `.kshield-waivers.yaml` in a pull request cannot silence findings. `-f k8s/` reads every `.yaml`, `.yml` and `.json` file under the directory; files that are not Kubernetes objects (`kustomization.yaml`, `Chart.yaml`, `values*.yaml`, workflow files) are skipped with one line each on stderr, and a file named directly with `-f` must be a valid manifest. A manifest scan reports FAIL for KS-RT-001 to KS-RT-003 and KS-NET-001 unless the input holds kshield's own guard policies; see "Skip a check".
+To fail the build on findings, drop `--fail-on never` (or use `--fail-on warn`). Add `--no-waivers` so that a `.kshield-waivers.yaml` in a pull request cannot silence findings. `-f k8s/` reads every `.yaml`, `.yml` and `.json` file under the directory; files that are not Kubernetes objects (`kustomization.yaml`, `Chart.yaml`, `values*.yaml`, workflow files, Helm templates with `{{ }}` markers) are skipped with one line each on stderr, and a file named directly with `-f` must be a valid manifest. A manifest scan reports FAIL for KS-RT-001 to KS-RT-003 and KS-NET-001 unless the input holds kshield's own guard policies; see "Skip a check".
 
 ## How it works
 
