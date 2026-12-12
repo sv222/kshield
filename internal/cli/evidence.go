@@ -24,6 +24,10 @@ func runEvidence(args []string, stdout, stderr io.Writer) int {
 		write(stderr, "kshield: evidence: missing subcommand (verify or keygen)\n\n"+evidenceUsage)
 		return ExitUsage
 	}
+	if isHelp(args[0]) {
+		write(stdout, evidenceUsage)
+		return ExitOK
+	}
 	switch args[0] {
 	case "verify":
 		return evidenceVerify(args[1:], stdout, stderr)

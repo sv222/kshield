@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 )
 
 const (
@@ -20,6 +21,9 @@ const (
 
 func GenerateKey(prefix string) error {
 	keyPath, pubPath := prefix+".key", prefix+".pub"
+	if err := os.MkdirAll(filepath.Dir(prefix), 0o755); err != nil {
+		return fmt.Errorf("evidence: %w", err)
+	}
 	for _, p := range []string{keyPath, pubPath} {
 		if _, err := os.Lstat(p); err == nil {
 			return fmt.Errorf("evidence: %s already exists", p)

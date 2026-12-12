@@ -433,9 +433,10 @@ func TestScanManifestStdoutReportFormats(t *testing.T) {
 
 func TestScanManifestOutUnwritable(t *testing.T) {
 	path := writeManifest(t, "in.yaml", cleanVLLM)
-	dest := filepath.Join(t.TempDir(), "no", "such", "dir", "report.json")
+	blocker := writeManifest(t, "blocker", "x")
+	dest := filepath.Join(blocker, "report.json")
 	code, out, errs := run(t, "", "scan", "manifest", "-f", path, "--out", dest)
-	if code != ExitUsage || out != "" || !strings.Contains(errs, "report.json") {
+	if code != ExitUsage || out != "" || !strings.Contains(errs, "blocker") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, errs)
 	}
 }
