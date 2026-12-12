@@ -49,6 +49,10 @@ func runChecks(args []string, stdout, stderr io.Writer) int {
 		write(stderr, "kshield: checks: missing subcommand (list or explain)\n\n"+checksUsage)
 		return ExitUsage
 	}
+	if isHelp(args[0]) {
+		write(stdout, checksUsage)
+		return ExitOK
+	}
 	switch args[0] {
 	case "list":
 		return checksList(args[1:], stdout, stderr)
@@ -63,6 +67,10 @@ func runProfiles(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		write(stderr, "kshield: profiles: missing subcommand (list)\n\n"+profilesUsage)
 		return ExitUsage
+	}
+	if isHelp(args[0]) {
+		write(stdout, profilesUsage)
+		return ExitOK
 	}
 	if args[0] != "list" {
 		write(stderr, fmt.Sprintf("kshield: profiles: unknown subcommand %q\n\n%s", args[0], profilesUsage))

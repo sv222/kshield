@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `scan manifest -f <symlink to a directory>` finds the objects in the directory.
+- `--out`, `--evidence` and `evidence keygen --out` create a missing parent directory.
+- `kshield evidence -h`, `waivers -h`, `checks -h` and `profiles -h` print the usage and exit 0.
+- `scripts/kind-test.sh` fails only when a `kshield-*` container disappears, not when a container of another user of the Docker host stops.
+- A `go install` build reports its module version but the commit stays `none`: the Go module proxy gives no VCS data. Builds from a clone and the release archives show the commit. The 0.5.1 entry below said otherwise.
+
 ## [0.5.2] - 2026-12-12
 
 ### Fixed
@@ -19,7 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - `go install github.com/sv222/kshield/cmd/kshield@v0.5.1` works again. The module no longer has a `replace` directive, which made `go install` refuse every release since v0.2.0. `k8s.io/kube-openapi` is pinned through `go.mod` by using `sigs.k8s.io/kustomize/api` and `kyaml` v0.21.2.
-- `go install` builds report their module version and commit in `kshield version`.
+- `go install` builds report their module version in `kshield version`.
 - `golang.org/x/net` v0.64.0 and the Go 1.27.5 toolchain fix the vulnerabilities GO-2026-7038, GO-2026-7049, GO-2026-7051 and GO-2026-7052 that `govulncheck` reports.
 
 - `remediate` no longer writes outside `--out`. The name of the 6902 patch file came from the `kind`, `namespace` and `name` in the manifest, so a name like `x/../../../tmp/y` created `/tmp/y.yaml`. File names are now reduced to safe characters (a short hash keeps them distinct), and `Write` refuses any bundle path that is absolute or contains `..`, a backslash or a NUL.

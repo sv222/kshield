@@ -147,7 +147,7 @@ func scanCluster(args []string, stdout, stderr io.Writer) int {
 		if _, err := stdout.Write(buf.Bytes()); err != nil {
 			return usageError(stderr, "%v", err)
 		}
-	} else if err := os.WriteFile(*out, buf.Bytes(), 0o644); err != nil {
+	} else if err := writeReport(*out, buf.Bytes()); err != nil {
 		return usageError(stderr, "%v", err)
 	}
 	return ExitCode(r, *failOn, wf.failOnNew)

@@ -132,7 +132,11 @@ func readPath(p string, opt Options) ([]Object, error) {
 
 func manifestFiles(root string) ([]string, error) {
 	var names []string
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	walkRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, err
+	}
+	err = filepath.WalkDir(walkRoot, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -141,7 +145,11 @@ func manifestFiles(root string) ([]string, error) {
 		}
 		switch filepath.Ext(path) {
 		case ".yaml", ".yml", ".json":
-			names = append(names, filepath.ToSlash(path))
+			rel, relErr := filepath.Rel(walkRoot, path)
+			if relErr != nil {
+				return relErr
+			}
+			names = append(names, filepath.ToSlash(filepath.Join(root, rel)))
 		}
 		return nil
 	})

@@ -15,6 +15,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 root=$(pwd)
 [ -f "$root/versions.env" ] || die "versions.env not found in $root"
 . "$root/versions.env"
+. "$root/scripts/kind-lib.sh"
 
 : "${KIND_VERSION:?KIND_VERSION missing in versions.env}"
 : "${KIND_NODE_IMAGE:?KIND_NODE_IMAGE missing in versions.env}"
@@ -108,10 +109,8 @@ exists && die "cluster $name still exists after delete"
 echo "== docker ps after =="
 after_all=$(docker ps --format '{{.Names}}' | sort)
 echo "$after_all"
-while IFS= read -r container; do
-    [ -n "$container" ] || continue
-    grep -qxF -- "$container" <<<"$after_all" || die "container $container was running before the run and is gone after it"
-done <<<"$before_all"
+lost=$(lost_own_containers "$before_all" "$after_all")
+[ -z "$lost" ] || die "container $lost was running before the run and is gone after it"
 
 finished=$(date +%s)
 echo "kind-test: end $finished, wall $((finished - started)) s"

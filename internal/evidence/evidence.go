@@ -107,7 +107,7 @@ func Build(dir string, r *report.Report, opt Options) error {
 		return err
 	}
 	if created {
-		if err := os.Mkdir(dir, dirMode); err != nil {
+		if err := os.MkdirAll(dir, dirMode); err != nil {
 			return fmt.Errorf("evidence: %w", err)
 		}
 	}

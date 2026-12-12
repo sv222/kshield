@@ -27,6 +27,10 @@ func runWaivers(args []string, stdout, stderr io.Writer) int {
 		write(stderr, "kshield: waivers: missing subcommand (check)\n\n"+waiversUsage)
 		return ExitUsage
 	}
+	if isHelp(args[0]) {
+		write(stdout, waiversUsage)
+		return ExitOK
+	}
 	switch args[0] {
 	case "check":
 		return waiversCheck(args[1:], stdout, stderr)
