@@ -223,7 +223,7 @@ kshield remediate --from scan.json -f app.yaml --out fix --apply --dry-run
 kshield remediate --from scan.json -f app.yaml --out fix --apply
 ```
 
-- Off by default. The bundle is written first, then applied. It uses the kubeconfig context from `--kubeconfig` and `--context` (for a cluster `scan.json`, the context of the scan).
+- Off by default. The bundle is written first, then applied. It uses the kubeconfig context from `--kubeconfig` and `--context` (for a cluster `scan.json`, the context of the scan). If you apply with another kubeconfig, for example a service account with only the apply roles, pass `--context <name>` for a context of that file.
 - Before it changes anything, kshield prints the context, the server and the objects (kind, namespace, name), and asks `Apply N objects to context X? [y/N]`. `--yes` skips the question. Without a terminal and without `--yes` it refuses (exit 2).
 - `--dry-run` runs a server-side dry run, prints the result and changes nothing.
 - A real apply first dry-runs every object on the server. If the server rejects one, nothing is applied (exit 4). Server-side apply cannot remove a field that another manager owns, so a patch that swaps a volume type (the `/dev/shm` hostPath fix of KS-WL-005) is rejected on an object that was created by another tool. Apply that patch with the kustomize bundle by hand.

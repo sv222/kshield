@@ -3,6 +3,7 @@ package cluster
 import (
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"k8s.io/client-go/discovery"
@@ -29,6 +30,14 @@ func Connect(kubeconfig, context string) (*Client, error) {
 	raw, err := cc.RawConfig()
 	if err != nil {
 		return nil, fail(err)
+	}
+	if _, ok := raw.Contexts[context]; context != "" && !ok {
+		names := make([]string, 0, len(raw.Contexts))
+		for n := range raw.Contexts {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		return nil, fail(fmt.Errorf("context %q does not exist (this kubeconfig has: %s; pass --context <name>)", context, strings.Join(names, ", ")))
 	}
 	cfg, err := cc.ClientConfig()
 	if err != nil {
